@@ -1,0 +1,9 @@
+# Claude Code skill files — contain symlinks that break EAS archive on Windows
+.agents/
+.claude/
+
+# Other files EAS doesn't need
+node_modules/
+.expo/
+dist/
+*.log
