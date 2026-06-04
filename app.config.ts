@@ -70,5 +70,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     typedRoutes: true,
     reactCompiler: true,
   },
-  // `extra.eas.projectId` is added automatically by `eas init`.
+  extra: {
+    eas: {
+      projectId: '0451d538-9c64-451f-bb83-f8541ec6ce1a',
+    },
+  },
 });
