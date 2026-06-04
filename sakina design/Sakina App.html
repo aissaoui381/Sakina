@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Sakîna — Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Amiri:wght@400;700&family=Amiri+Quran&display=swap" rel="stylesheet"/>
+<style>
+  * { margin: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; background: #E2DDD2; overflow-x: hidden; }
+  button { font-family: inherit; }
+  ::-webkit-scrollbar { width: 0; height: 0; }
+  * { scrollbar-width: none; }
+
+  @keyframes wmRise { from { opacity: 0; transform: translateY(16px) scale(.94); } to { opacity: 1; transform: none; } }
+  @keyframes wmFade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes wmRipple { 0% { transform: scale(.5); opacity: .7; } 100% { transform: scale(2.1); opacity: 0; } }
+  @keyframes wmBreath { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+  @keyframes wmPulse { 0%,100% { box-shadow: 0 6px 16px rgba(0,0,0,.25), 0 0 0 0 color-mix(in srgb,#1F9E6E 45%,transparent); } 50% { box-shadow: 0 6px 16px rgba(0,0,0,.25), 0 0 0 10px color-mix(in srgb,#1F9E6E 0%,transparent); } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<template id="__bundler_thumbnail">
+  <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+    <rect width="100" height="100" rx="22" fill="#0F4C4C"/>
+    <g fill="none" stroke="#F2EEE6" stroke-width="3" stroke-linejoin="round">
+      <rect x="33" y="33" width="34" height="34"/>
+      <rect x="33" y="33" width="34" height="34" transform="rotate(45 50 50)"/>
+    </g>
+    <path d="M59 38a13 13 0 1 0 0 24 10 10 0 1 1 0-24Z" fill="#F2EEE6"/>
+  </svg>
+</template>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+<script type="text/babel" src="src/system.jsx"></script>
+<script type="text/babel" src="src/i18n.jsx"></script>
+<script type="text/babel" src="src/icons.jsx"></script>
+<script type="text/babel" src="src/ui.jsx"></script>
+<script type="text/babel" src="src/onboarding.jsx"></script>
+<script type="text/babel" src="src/home.jsx"></script>
+<script type="text/babel" src="src/athan.jsx"></script>
+<script type="text/babel" src="src/quran.jsx"></script>
+<script type="text/babel" src="src/qibla.jsx"></script>
+<script type="text/babel" src="src/app.jsx"></script>
+</body>
+</html>
