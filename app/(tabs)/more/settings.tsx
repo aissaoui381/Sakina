@@ -1,6 +1,7 @@
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createAudioPlayer, setAudioModeAsync, type AudioPlayer, type AudioSource } from 'expo-audio';
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import { ATHAN_RECITERS, getBundledSource, prefetchAthan } from '@/lib/athanAudio';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -45,11 +46,12 @@ const LANGUAGES: LangOption[] = [
   { code: 'fr',    flag: '🇫🇷', label: 'Français',   sub: 'French'     },
 ];
 
-const SOUND_OPTIONS = [
-  { id: 'makkah',       nameAr: 'أذان مكة',      nameFr: 'Adhan Makkah'  },
-  { id: 'madinah',      nameAr: 'أذان المدينة',   nameFr: 'Adhan Madinah' },
-  { id: 'fajr_special', nameAr: 'أذان الفجر',     nameFr: 'Adhan Fajr'   },
-] as const;
+// Derived from the authoritative catalogue in lib/athanAudio.ts
+const SOUND_OPTIONS = ATHAN_RECITERS.map((r) => ({
+  id:     r.id,
+  nameAr: r.nameAr,
+  nameFr: r.nameFr,
+}));
 
 const REMINDER_CHIPS = [0, 5, 10, 15, 30] as const;
 type ReminderChip = typeof REMINDER_CHIPS[number];
@@ -65,11 +67,7 @@ const PRAYER_LABEL: Record<PrayerName, string> = {
   isha:    'العشاء',
 };
 
-const SOUND_ASSETS: Record<string, AudioSource> = {
-  makkah:       require('@/assets/sounds/makkah.mp3'),
-  madinah:      require('@/assets/sounds/madinah.mp3'),
-  fajr_special: require('@/assets/sounds/fajr_special.mp3'),
-};
+// Preview always uses the bundled asset (instant, no async needed).
 
 // ─── Sub-components ────────────────────────────────────────────────────────────
 
@@ -342,19 +340,21 @@ export default function SettingsScreen() {
         try { previewSoundRef.current.pause(); previewSoundRef.current.remove(); } catch {}
         previewSoundRef.current = null;
       }
-      const asset = SOUND_ASSETS[soundId];
-      if (!asset) return;
+      // Preview uses bundled source (instant) — no waiting for CDN
+      const asset = getBundledSource(soundId);
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, shouldPlayInBackground: false });
       const player = createAudioPlayer(asset);
       player.volume = 1.0;
       player.play();
       previewSoundRef.current = player;
-      // Stop after 5 seconds
+      // Stop after 6 seconds
       previewTimerRef.current = setTimeout(() => {
         try { player.pause(); player.remove(); } catch {}
         previewSoundRef.current = null;
         previewTimerRef.current = null;
-      }, 5_000);
+      }, 6_000);
+      // Pre-warm cache for non-bundled reciters in the background
+      void prefetchAthan(soundId);
     } catch (e) {
       console.warn('[settings] sound preview error', e);
     }
@@ -413,7 +413,7 @@ export default function SettingsScreen() {
     key: m.key, labelAr: m.nameAr, labelFr: m.nameFr, sub: m.region,
   }));
 
-  const athanSoundOptions: SelectOption[] = SOUND_OPTIONS.filter((s) => s.id !== 'fajr_special').map((s) => ({
+  const athanSoundOptions: SelectOption[] = SOUND_OPTIONS.map((s) => ({
     key: s.id, labelAr: s.nameAr, labelFr: s.nameFr,
   }));
 
@@ -421,13 +421,10 @@ export default function SettingsScreen() {
     key: s.id, labelAr: s.nameAr, labelFr: s.nameFr,
   }));
 
-  const soundLabel = (id: string, _isFrLang: boolean) => {
-    const map: Record<string, string> = {
-      makkah:       t('settings.soundMakkah'),
-      madinah:      t('settings.soundMadinah'),
-      fajr_special: t('settings.soundFajr'),
-    };
-    return map[id] ?? id;
+  const soundLabel = (id: string, isFrLang: boolean) => {
+    const reciter = SOUND_OPTIONS.find((s) => s.id === id);
+    if (!reciter) return id;
+    return isFrLang ? reciter.nameFr : reciter.nameAr;
   };
 
   const methodLabel = () => {

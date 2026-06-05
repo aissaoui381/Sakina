@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, type AppStateStatus } from 'react-native';
 
 import type { PrayerName } from '@/lib/prayerTimes';
+import { resolveAthanSource, ATHAN_RECITERS } from '@/lib/athanAudio';
 import {
   scheduleAllNotifications,
   setupNotificationChannels,
@@ -19,15 +20,9 @@ import {
   type AthanNotificationData,
 } from '@/components/AthanLockScreen';
 
-// ─── Sound assets ─────────────────────────────────────────────────────────────
+// ─── Sound key type ───────────────────────────────────────────────────────────
 
-const SOUNDS = {
-  makkah:       require('../assets/sounds/makkah.mp3'),
-  madinah:      require('../assets/sounds/madinah.mp3'),
-  fajr_special: require('../assets/sounds/fajr_special.mp3'),
-} as const;
-
-type SoundKey = keyof typeof SOUNDS;
+type SoundKey = string; // any reciter id from ATHAN_RECITERS
 
 const PRAYER_LABELS: Record<PrayerName, string> = {
   fajr:    'الفجر',
@@ -86,7 +81,9 @@ export function useAthan(): UseAthanReturn {
         soundRef.current = null;
       }
 
-      const player = createAudioPlayer(SOUNDS[key]);
+      // resolveAthanSource: tries cache → CDN download → bundled fallback
+      const source = await resolveAthanSource(key);
+      const player = createAudioPlayer(source);
       player.volume = 1.0;
       // Auto-dismiss when the Athan finishes
       player.addListener('playbackStatusUpdate', (status) => {
@@ -202,7 +199,7 @@ export function useAthan(): UseAthanReturn {
       if (data?.type !== 'athan' || !data.prayer) return;
 
       const soundKey  = (data.soundId ?? 'makkah') as SoundKey;
-      const validKey: SoundKey = soundKey in SOUNDS ? soundKey : 'makkah';
+      const validKey: SoundKey = ATHAN_RECITERS.some((r) => r.id === soundKey) ? soundKey : 'makkah';
       setAthanState({ isVisible: true, prayer: data.prayer, soundKey: validKey });
       void playAthan(validKey);
     });
@@ -229,7 +226,7 @@ export function useAthan(): UseAthanReturn {
       if (data?.type !== 'athan' || !data.prayer) return;
 
       const soundKey  = (data.soundId ?? 'makkah') as SoundKey;
-      const validKey: SoundKey = soundKey in SOUNDS ? soundKey : 'makkah';
+      const validKey: SoundKey = ATHAN_RECITERS.some((r) => r.id === soundKey) ? soundKey : 'makkah';
       setAthanState({ isVisible: true, prayer: data.prayer, soundKey: validKey });
       await playAthan(validKey);
     });
