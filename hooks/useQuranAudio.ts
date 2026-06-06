@@ -78,7 +78,7 @@ export function useQuranAudio(): UseQuranAudioReturn {
         soundRef.current = null;
       }
 
-      const uri = await resolveAyahAudio(surahId, ayahNum, reciterRef.current.id);
+      const uri = await resolveAyahAudio(surahId, ayahNum, reciterRef.current.everyayahId);
 
       const player = createAudioPlayer({ uri }, { updateInterval: 250 });
       player.volume = 1.0;
