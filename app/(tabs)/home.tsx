@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Reanimated, {
   Easing,
+  FadeInDown,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -143,42 +144,54 @@ export default function HomeScreen() {
           insetTop={insets.top}
         />
 
-        <PrayerHeroCard
-          prayerName={nextPrayer ? t(`prayer.${nextPrayer.name}`) : '—'}
-          nextLabel={t('home.nextPrayer')}
-          countdown={countdown}
-          timeLabel={nextPrayer ? formatTime(nextPrayer.time) : '--:--'}
-          progress={progress}
-          athanOn={athanOn}
-          athanLabel={athanOn ? t('home.athanOn') : t('home.athanOff')}
-          onToggleAthan={() => setAthanOn((v) => !v)}
-          loading={loading}
-        />
+        <Reanimated.View entering={FadeInDown.duration(450).springify().damping(18)}>
+          <PrayerHeroCard
+            prayerName={nextPrayer ? t(`prayer.${nextPrayer.name}`) : '—'}
+            nextLabel={t('home.nextPrayer')}
+            countdown={countdown}
+            timeLabel={nextPrayer ? formatTime(nextPrayer.time) : '--:--'}
+            progress={progress}
+            athanOn={athanOn}
+            athanLabel={athanOn ? t('home.athanOn') : t('home.athanOff')}
+            onToggleAthan={() => setAthanOn((v) => !v)}
+            loading={loading}
+          />
+        </Reanimated.View>
 
         {today && (
-          <PrayerTimesRow
-            today={today}
-            currentPrayer={currentPrayer}
-            logs={logs}
-            formatTime={formatTime}
-            onLogPress={(p) => setLogTarget(p)}
-          />
+          <Reanimated.View entering={FadeInDown.delay(80).duration(450).springify().damping(18)}>
+            <PrayerTimesRow
+              today={today}
+              currentPrayer={currentPrayer}
+              logs={logs}
+              formatTime={formatTime}
+              onLogPress={(p) => setLogTarget(p)}
+            />
+          </Reanimated.View>
         )}
 
-        <MiniQiblaCard
-          label={t('nav.qibla')}
-          hint={t('qibla.directionHint')}
-          alignedText={t('qibla.aligned')}
-        />
+        <Reanimated.View entering={FadeInDown.delay(150).duration(450).springify().damping(18)}>
+          <MiniQiblaCard
+            label={t('nav.qibla')}
+            hint={t('qibla.directionHint')}
+            alignedText={t('qibla.aligned')}
+          />
+        </Reanimated.View>
 
-        <QuickActionsRow />
+        <Reanimated.View entering={FadeInDown.delay(220).duration(450).springify().damping(18)}>
+          <QuickActionsRow />
+        </Reanimated.View>
 
-        <VerseOfTheDayCard verse={verse} isFr={isFr} />
+        <Reanimated.View entering={FadeInDown.delay(290).duration(450).springify().damping(18)}>
+          <VerseOfTheDayCard verse={verse} isFr={isFr} />
+        </Reanimated.View>
 
-        <DailyProgressCard
-          loggedCount={loggedCount}
-          onPress={() => router.push('/(tabs)/tracker' as never)}
-        />
+        <Reanimated.View entering={FadeInDown.delay(360).duration(450).springify().damping(18)}>
+          <DailyProgressCard
+            loggedCount={loggedCount}
+            onPress={() => router.push('/(tabs)/tracker' as never)}
+          />
+        </Reanimated.View>
       </ScrollView>
 
       {logTarget && (
