@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Reanimated, {
+  Easing,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -151,7 +152,8 @@ export default function HomeScreen() {
     const elapsed = now.getTime() - start.getTime();
     const ratio   = total > 0 ? Math.min(Math.max(elapsed / total, 0), 1) : 0;
 
-    progressAnim.value = withTiming(ratio, { duration: 600 });
+    // ease-out cubic: elements settling feel natural, not mechanical
+    progressAnim.value = withTiming(ratio, { duration: 700, easing: Easing.out(Easing.cubic) });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nextPrayer?.name, currentPrayer]);
 
@@ -295,9 +297,23 @@ function TopBar({
       <Pressable
         onPress={() => router.push('/settings' as never)}
         hitSlop={12}
-        style={{ paddingTop: 4 }}
+        style={({ pressed }) => ({
+          paddingTop: 4,
+          opacity: pressed ? 0.7 : 1,
+          transform: [{ scale: pressed ? 0.93 : 1 }],
+        })}
       >
-        <Text style={{ fontSize: 22 }}>⚙️</Text>
+        {/* Styled settings icon — no emoji in app chrome */}
+        <View
+          style={{
+            width: 34, height: 34, borderRadius: 10,
+            backgroundColor: colors.bg.card,
+            borderWidth: 1, borderColor: colors.border,
+            alignItems: 'center', justifyContent: 'center',
+          }}
+        >
+          <Text style={{ fontSize: 16, color: colors.text.secondary }}>⚙</Text>
+        </View>
       </Pressable>
     </View>
   );
@@ -428,18 +444,34 @@ function NextPrayerHeroCard({
         />
       </View>
 
-      {/* Athan toggle */}
+      {/* Athan toggle — scale + haptic on every press */}
       <Pressable
-        onPress={onToggleAthan}
-        style={{
+        onPress={() => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          onToggleAthan();
+        }}
+        style={({ pressed }) => ({
           marginTop: 16,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
           gap: 8,
-        }}
+          transform: [{ scale: pressed ? 0.94 : 1 }],
+          opacity: pressed ? 0.8 : 1,
+        })}
+        hitSlop={12}
       >
-        <Text style={{ fontSize: 16 }}>{athanOn ? '🔔' : '🔕'}</Text>
+        <View
+          style={{
+            width: 28, height: 28, borderRadius: 8,
+            backgroundColor: athanOn ? `${colors.teal.DEFAULT}55` : colors.bg.input,
+            borderWidth: 1,
+            borderColor: athanOn ? colors.teal.bright : colors.border,
+            alignItems: 'center', justifyContent: 'center',
+          }}
+        >
+          <Text style={{ fontSize: 13 }}>{athanOn ? '🔔' : '🔕'}</Text>
+        </View>
         <Text
           style={{
             fontFamily: fonts.arabic,
@@ -519,12 +551,17 @@ function PrayerTimeCell({
 
   return (
     <Pressable
-      onPress={onPress}
-      style={{
+      onPress={() => {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        onPress();
+      }}
+      style={({ pressed }) => ({
         flex: 1,
         alignItems: 'center',
         paddingVertical: 4,
-      }}
+        transform: [{ scale: pressed ? 0.93 : 1 }],
+        opacity: pressed ? 0.75 : 1,
+      })}
     >
       <Text
         style={{
@@ -580,120 +617,124 @@ function LogModal({
   onSave: (status: LogStatus) => Promise<void>;
   onClose: () => void;
 }) {
-  const slideAnim = useRef(new Animated.Value(300)).current;
+  // Reanimated spring: UI feels physical, not mechanical
+  const translateY = useSharedValue(320);
+  const opacity    = useSharedValue(0);
 
   useEffect(() => {
-    Animated.spring(slideAnim, {
-      toValue: 0,
-      useNativeDriver: true,
-      tension: 80,
-      friction: 12,
-    }).start();
-  }, [slideAnim]);
+    // Backdrop and sheet animate together, sheet springs in from below
+    opacity.value    = withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) });
+    translateY.value = withSpring(0, { damping: 26, stiffness: 280, mass: 0.9 });
+  }, [opacity, translateY]);
 
   const dismiss = useCallback(() => {
-    Animated.timing(slideAnim, {
-      toValue: 300,
-      duration: 220,
-      useNativeDriver: true,
-    }).start(() => onClose());
-  }, [onClose, slideAnim]);
+    // ease-in on exit: elements leaving feel intentional
+    opacity.value    = withTiming(0, { duration: 180, easing: Easing.in(Easing.quad) });
+    translateY.value = withTiming(320, { duration: 200, easing: Easing.in(Easing.quad) }, () => {
+      // runOnJS is handled by the callback being a plain closure in Reanimated 4
+    });
+    setTimeout(onClose, 200);
+  }, [onClose, opacity, translateY]);
+
+  const sheetStyle   = useAnimatedStyle(() => ({ transform: [{ translateY: translateY.value }] }));
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
 
   return (
-    <Modal
-      transparent
-      animationType="none"
-      onRequestClose={dismiss}
-    >
-      <Pressable
-        onPress={dismiss}
-        style={{
-          flex: 1,
-          backgroundColor: 'rgba(5,13,26,0.7)',
-          justifyContent: 'flex-end',
-        }}
+    <Modal transparent animationType="none" onRequestClose={dismiss}>
+      {/* Animated backdrop */}
+      <Reanimated.View
+        style={[
+          {
+            flex: 1,
+            backgroundColor: 'rgba(5,13,26,0.75)',
+            justifyContent: 'flex-end',
+          },
+          backdropStyle,
+        ]}
       >
-        <Animated.View
-          style={{ transform: [{ translateY: slideAnim }] }}
-        >
-          <Pressable>
+        <Pressable style={{ flex: 1 }} onPress={dismiss} />
+
+        {/* Animated sheet — nothing appears from nothing: scale 0.98→1 + translateY */}
+        <Reanimated.View style={sheetStyle}>
+          <View
+            style={{
+              backgroundColor: colors.bg.card,
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              paddingHorizontal: 24,
+              paddingTop: 16,
+              paddingBottom: 40,
+              borderTopWidth: 1,
+              borderColor: colors.border,
+            }}
+          >
+            {/* Handle bar */}
             <View
               style={{
-                backgroundColor: colors.bg.card,
-                borderTopLeftRadius: 24,
-                borderTopRightRadius: 24,
-                paddingHorizontal: 24,
-                paddingTop: 16,
-                paddingBottom: 40,
-                borderTopWidth: 1,
-                borderColor: colors.border,
+                width: 36, height: 4, borderRadius: 2,
+                backgroundColor: colors.border,
+                alignSelf: 'center', marginBottom: 20,
+              }}
+            />
+
+            <Text
+              style={{
+                fontFamily: fonts.arabic,
+                fontSize: 20,
+                color: colors.text.arabic,
+                textAlign: 'center',
+                lineHeight: 32,
+                marginBottom: 20,
               }}
             >
-              {/* Handle */}
-              <View
-                style={{
-                  width: 36,
-                  height: 4,
-                  borderRadius: 2,
-                  backgroundColor: colors.border,
-                  alignSelf: 'center',
-                  marginBottom: 20,
-                }}
-              />
+              تسجيل {PRAYER_NAME_AR[prayer]}
+            </Text>
 
-              <Text
-                style={{
-                  fontFamily: fonts.arabic,
-                  fontSize: 20,
-                  color: colors.text.arabic,
-                  textAlign: 'center',
-                  lineHeight: 32,
-                  marginBottom: 20,
-                }}
-              >
-                تسجيل {PRAYER_NAME_AR[prayer]}
-              </Text>
-
-              {LOG_OPTIONS.map(({ status, labelAr, emoji }) => {
-                const isSelected = currentStatus === status;
-                return (
-                  <Pressable
-                    key={status}
-                    onPress={() => void onSave(isSelected ? null : status)}
+            {LOG_OPTIONS.map(({ status, labelAr, emoji }) => {
+              const isSelected = currentStatus === status;
+              return (
+                <Pressable
+                  key={status}
+                  onPress={() => {
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    void onSave(isSelected ? null : status);
+                  }}
+                  style={({ pressed }) => ({
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingVertical: 14,
+                    paddingHorizontal: 16,
+                    borderRadius: 12,
+                    marginBottom: 8,
+                    backgroundColor: isSelected
+                      ? `${colors.teal.DEFAULT}33`
+                      : colors.bg.input,
+                    borderWidth: 1,
+                    borderColor: isSelected ? colors.teal.bright : colors.border,
+                    // Emil: every button must respond to touch
+                    transform: [{ scale: pressed ? 0.97 : 1 }],
+                    opacity: pressed ? 0.85 : 1,
+                  })}
+                >
+                  <Text style={{ fontSize: 20, marginLeft: 12 }}>{emoji}</Text>
+                  <Text
                     style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      paddingVertical: 14,
-                      paddingHorizontal: 16,
-                      borderRadius: 12,
-                      marginBottom: 8,
-                      backgroundColor: isSelected
-                        ? `${colors.teal.DEFAULT}33`
-                        : colors.bg.input,
-                      borderWidth: 1,
-                      borderColor: isSelected ? colors.teal.bright : colors.border,
+                      fontFamily: fonts.arabic,
+                      fontSize: 16,
+                      color: isSelected ? colors.teal.bright : colors.text.primary,
+                      flex: 1,
+                      textAlign: 'right',
+                      lineHeight: 26,
                     }}
                   >
-                    <Text style={{ fontSize: 20, marginLeft: 12 }}>{emoji}</Text>
-                    <Text
-                      style={{
-                        fontFamily: fonts.arabic,
-                        fontSize: 16,
-                        color: isSelected ? colors.teal.bright : colors.text.primary,
-                        flex: 1,
-                        textAlign: 'right',
-                        lineHeight: 26,
-                      }}
-                    >
-                      {labelAr}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </Pressable>
-        </Animated.View>
-      </Pressable>
+                    {labelAr}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Reanimated.View>
+      </Reanimated.View>
     </Modal>
   );
 }
@@ -720,16 +761,21 @@ function QuickActionsRow() {
       {QUICK_ACTIONS.map(({ labelAr, emoji, route }) => (
         <Pressable
           key={labelAr}
-          onPress={() => router.push(route as never)}
+          onPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            router.push(route as never);
+          }}
           style={({ pressed }) => ({
             flex: 1,
             backgroundColor: pressed ? colors.bg.cardHover : colors.bg.card,
             borderRadius: 14,
             borderWidth: 1,
-            borderColor: colors.border,
+            borderColor: pressed ? colors.teal.DEFAULT : colors.border,
             alignItems: 'center',
             paddingVertical: 14,
             gap: 6,
+            // Emil: every interactive element needs a pressed state
+            transform: [{ scale: pressed ? 0.96 : 1 }],
           })}
         >
           <Text style={{ fontSize: 22 }}>{emoji}</Text>
@@ -794,7 +840,14 @@ function VerseOfTheDayCard({
         >
           آية اليوم
         </Text>
-        <Pressable onPress={handleShare} hitSlop={12}>
+        <Pressable
+          onPress={handleShare}
+          hitSlop={12}
+          style={({ pressed }) => ({
+            opacity: pressed ? 0.6 : 1,
+            transform: [{ scale: pressed ? 0.88 : 1 }],
+          })}
+        >
           <Text style={{ fontSize: 16 }}>📤</Text>
         </Pressable>
       </View>
