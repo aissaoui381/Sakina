@@ -1,5 +1,5 @@
+import * as Haptics from 'expo-haptics';
 import * as Location from 'expo-location';
-import { Magnetometer } from 'expo-sensors';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -38,7 +38,6 @@ const CY = COMPASS_SIZE / 2;   // 140
 const OUTER_R = 128;
 const TICK_R  = 125;
 const LABEL_R = 107;
-const LPF_ALPHA = 0.12;        // low-pass filter strength (lower = smoother)
 
 // ─── Pure math ────────────────────────────────────────────────────────────────
 
@@ -96,12 +95,6 @@ function useQiblaCompass(): QiblaState {
     locationLoading: true,
   });
 
-  const filteredX = useRef(0);
-  const filteredY = useRef(0);
-  const headingHistory = useRef<number[]>([]);
-  const latRef = useRef(0);
-  const lngRef = useRef(0);
-
   // Resolve location: prefer stored coords, fall back to live GPS
   useEffect(() => {
     async function resolveLocation() {
@@ -118,8 +111,6 @@ function useQiblaCompass(): QiblaState {
       }
 
       if (lat && lng) {
-        latRef.current = lat;
-        lngRef.current = lng;
         const qiblaAngle = calculateQibla(lat, lng);
         const km = distanceKm(lat, lng, KAABA.lat, KAABA.lng);
         setState((prev) => ({
@@ -136,41 +127,41 @@ function useQiblaCompass(): QiblaState {
     void resolveLocation();
   }, [onboarding.latitude, onboarding.longitude]);
 
-  // Magnetometer subscription
+  // Compass heading via OS sensor fusion (magnetometer + accelerometer + gyro).
+  // We use `trueHeading` — relative to geographic north — which is the SAME
+  // reference frame as the Qibla bearing, and is already corrected for local
+  // magnetic declination by the OS. This is what makes the direction exact.
   useEffect(() => {
-    Magnetometer.setUpdateInterval(80);
+    let sub: Location.LocationSubscription | null = null;
+    let cancelled = false;
 
-    const sub = Magnetometer.addListener(({ x, y }) => {
-      // Low-pass filter
-      filteredX.current += LPF_ALPHA * (x - filteredX.current);
-      filteredY.current += LPF_ALPHA * (y - filteredY.current);
+    async function startHeading() {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted' || cancelled) return;
 
-      // Heading: 0° = North, 90° = East, clockwise
-      const rawDeg = Math.atan2(filteredY.current, filteredX.current) * (180 / Math.PI);
-      const heading = ((90 - rawDeg) + 360) % 360;
+      sub = await Location.watchHeadingAsync((h) => {
+        if (cancelled) return;
 
-      // Accuracy from circular variance of last 12 readings
-      const hist = headingHistory.current;
-      hist.push(heading);
-      if (hist.length > 12) hist.shift();
+        // Prefer true north; fall back to magnetic if true isn't available yet.
+        const raw = (h.trueHeading != null && h.trueHeading >= 0)
+          ? h.trueHeading
+          : h.magHeading;
+        const heading = ((raw % 360) + 360) % 360;
 
-      let accuracy: Accuracy = 'accurate';
-      if (hist.length >= 6) {
-        const mean = hist.reduce((a, b) => a + b, 0) / hist.length;
-        const variance =
-          hist.reduce((sum, v) => {
-            const d = ((v - mean + 180 + 360) % 360) - 180;
-            return sum + d * d;
-          }, 0) / hist.length;
-        const std = Math.sqrt(variance);
-        if (std > 18) accuracy = 'unreliable';
-        else if (std > 6) accuracy = 'calibrate';
-      }
+        // OS calibration level: 3 high · 2 medium · 1 low · 0 none
+        let accuracy: Accuracy = 'accurate';
+        if (h.accuracy <= 0)      accuracy = 'unreliable';
+        else if (h.accuracy === 1) accuracy = 'calibrate';
 
-      setState((prev) => ({ ...prev, heading, accuracy }));
-    });
+        setState((prev) => ({ ...prev, heading, accuracy }));
+      });
+    }
 
-    return () => sub.remove();
+    void startHeading();
+    return () => {
+      cancelled = true;
+      sub?.remove();
+    };
   }, []);
 
   return state;
@@ -322,6 +313,19 @@ interface CompassTabProps {
 function QiblaCompassTab({ compassState }: CompassTabProps) {
   const { heading, qiblaAngle, distanceKm: km, accuracy, hasLocation, locationLoading } = compassState;
 
+  // Angular distance between where the phone points and the Qibla bearing.
+  const offset = Math.abs(((heading - qiblaAngle + 540) % 360) - 180);
+  const isAligned = hasLocation && accuracy !== 'unreliable' && offset <= 4;
+
+  // Haptic pulse the moment the user lines up with the Qibla
+  const wasAlignedRef = useRef(false);
+  useEffect(() => {
+    if (isAligned && !wasAlignedRef.current) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+    wasAlignedRef.current = isAligned;
+  }, [isAligned]);
+
   // Smooth compass rotation (unwrapped to avoid 0↔360 jump)
   const compassRotation = useSharedValue(0);
   const unwrappedRef = useRef(0);
@@ -382,13 +386,21 @@ function QiblaCompassTab({ compassState }: CompassTabProps) {
 
         {/* Fixed center text overlay */}
         <View style={styles.centerOverlay} pointerEvents="none">
-          <Text style={styles.degreesText}>{Math.round(qiblaAngle)}°</Text>
+          <Text style={[styles.degreesText, isAligned && { color: colors.success }]}>
+            {Math.round(qiblaAngle)}°
+          </Text>
           <Text style={styles.directionText}>{getCardinalAr(qiblaAngle)}</Text>
         </View>
       </View>
 
-      {/* Calibration hint */}
-      {accuracy !== 'accurate' && <CalibrationAnimation />}
+      {/* Alignment banner — appears when facing the Qibla */}
+      {isAligned ? (
+        <View style={styles.alignedBanner}>
+          <Text style={styles.alignedText}>✓ أنت تواجه القبلة</Text>
+        </View>
+      ) : (
+        accuracy !== 'accurate' && <CalibrationAnimation />
+      )}
 
       {/* Bottom stats */}
       <View style={styles.statsRow}>
@@ -641,6 +653,24 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginTop: 12,
     letterSpacing: 1,
+  },
+
+  // Aligned banner
+  alignedBanner: {
+    marginTop: 14,
+    backgroundColor: `${colors.success}22`,
+    borderWidth: 1,
+    borderColor: colors.success,
+    borderRadius: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+  },
+  alignedText: {
+    color: colors.success,
+    fontFamily: 'Amiri',
+    fontSize: 16,
+    fontWeight: 'bold',
+    textAlign: 'center',
   },
 
   // Calibration
