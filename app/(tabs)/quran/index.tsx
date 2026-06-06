@@ -1,4 +1,5 @@
-import { memo, useCallback, useMemo, useState } from 'react';
+import * as Haptics from 'expo-haptics';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -8,12 +9,17 @@ import {
 } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
+import Reanimated, {
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
 import { useChapters, useQuranBookmarks, useQuranProgress } from '@/hooks/useQuran';
 import type { Chapter } from '@/lib/api/quran';
+import { entryFadeUp, pressIn, pressOut, staggerDelay } from '@/lib/animations';
 
 // ─── Tab helpers ──────────────────────────────────────────────────────────────
 
@@ -142,7 +148,9 @@ function SuwarTab({
   onRefresh: () => void;
 }) {
   const renderItem = useCallback(
-    ({ item }: { item: Chapter }) => <SurahRow chapter={item} />,
+    ({ item, index }: { item: Chapter; index: number }) => (
+      <SurahRow chapter={item} index={index} />
+    ),
     [],
   );
 
@@ -177,37 +185,58 @@ function SuwarTab({
   );
 }
 
-const SurahRow = memo(function SurahRow({ chapter }: { chapter: Chapter }) {
+const SurahRow = memo(function SurahRow({ chapter, index }: { chapter: Chapter; index: number }) {
   const isMakki = chapter.revelation_place === 'makkah';
+
+  const opacity    = useSharedValue(0);
+  const translateY = useSharedValue(18);
+  const scale      = useSharedValue(1);
+
+  // Staggered fade-up entry (only first ~8 rows stagger; rest appear instantly)
+  useEffect(() => {
+    entryFadeUp(opacity, translateY, index < 8 ? staggerDelay(index, 45) : 0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const rowStyle = useAnimatedStyle(() => ({
+    opacity:   opacity.value,
+    transform: [{ translateY: translateY.value }, { scale: scale.value }],
+  }));
 
   return (
     <Pressable
+      onPressIn={() => {
+        pressIn(scale);
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }}
+      onPressOut={() => pressOut(scale)}
       onPress={() =>
         router.push({
           pathname: '/(tabs)/quran/[surahId]',
           params: { surahId: String(chapter.id) },
         })
       }
-      style={({ pressed }) => [styles.surahRow, pressed && styles.surahRowPressed]}
     >
-      {/* Number chip */}
-      <View style={styles.numChip}>
-        <Text style={styles.numChipText}>{chapter.id}</Text>
-      </View>
-
-      {/* Names */}
-      <View style={{ flex: 1, marginHorizontal: 12 }}>
-        <Text style={styles.surahAr}>{chapter.name_arabic}</Text>
-        <Text style={styles.surahEn}>{chapter.name_simple}</Text>
-      </View>
-
-      {/* Right: badge + ayah count */}
-      <View style={{ alignItems: 'flex-end', gap: 4 }}>
-        <View style={[styles.badge, isMakki ? styles.badgeMakki : styles.badgeMadani]}>
-          <Text style={styles.badgeText}>{isMakki ? 'مكية' : 'مدنية'}</Text>
+      <Reanimated.View style={[styles.surahRow, rowStyle]}>
+        {/* Number chip */}
+        <View style={styles.numChip}>
+          <Text style={styles.numChipText}>{chapter.id}</Text>
         </View>
-        <Text style={styles.ayahCount}>{chapter.verses_count} آية</Text>
-      </View>
+
+        {/* Names */}
+        <View style={{ flex: 1, marginHorizontal: 12 }}>
+          <Text style={styles.surahAr}>{chapter.name_arabic}</Text>
+          <Text style={styles.surahEn}>{chapter.name_simple}</Text>
+        </View>
+
+        {/* Right: badge + ayah count */}
+        <View style={{ alignItems: 'flex-end', gap: 4 }}>
+          <View style={[styles.badge, isMakki ? styles.badgeMakki : styles.badgeMadani]}>
+            <Text style={styles.badgeText}>{isMakki ? 'مكية' : 'مدنية'}</Text>
+          </View>
+          <Text style={styles.ayahCount}>{chapter.verses_count} آية</Text>
+        </View>
+      </Reanimated.View>
     </Pressable>
   );
 });

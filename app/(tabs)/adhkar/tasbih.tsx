@@ -234,10 +234,11 @@ export default function TasbihScreen() {
     setCount(newCount);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
-    // Scale animation
+    // Disney squash & stretch: squash down → overshoot stretch → settle
     numberScale.value = withSequence(
-      withSpring(1.18, { damping: 5, stiffness: 400 }),
-      withSpring(1,    { damping: 12, stiffness: 300 }),
+      withTiming(0.88, { duration: 55, easing: Easing.out(Easing.quad) }),  // squash
+      withSpring(1.12, { damping: 9,  stiffness: 420, mass: 0.5 }),          // stretch
+      withSpring(1,    { damping: 13, stiffness: 300 }),                     // settle
     );
 
     // Handle target completion
