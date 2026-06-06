@@ -1,7 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Animated,
   Modal,
   Pressable,
   ScrollView,
@@ -19,7 +18,6 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 
 import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
@@ -28,7 +26,6 @@ import { getHijriDate } from '@/lib/hijriDate';
 import { usePrayerTimes } from '@/hooks/usePrayerTimes';
 import { useAppStore } from '@/stores/useAppStore';
 import type { PrayerName } from '@/lib/prayerTimes';
-import { AthanOverlay } from '@/components/AthanOverlay';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -73,10 +70,6 @@ export default function HomeScreen() {
   const [logTarget, setLogTarget]     = useState<PrayerName | null>(null);
   const [athanOn, setAthanOn]         = useState(true);
 
-  // ── Dev-only Athan trigger ──────────────────────────────────────────────────
-  const [devPrayer, setDevPrayer]     = useState<PrayerName | null>(null);
-  const devSoundRef                   = useRef<AudioPlayer | null>(null);
-
   // Load today's logs from AsyncStorage
   useEffect(() => {
     void AsyncStorage.getItem(todayKey()).then((raw) => {
@@ -95,39 +88,6 @@ export default function HomeScreen() {
 
   const loggedCount = PRAYERS_DISPLAY.filter((p) => logs[p] !== null).length;
 
-  const triggerDevAthan = useCallback(async (prayer: PrayerName) => {
-    if (!__DEV__) return;
-    const soundFile = prayer === 'fajr'
-      ? (require('../../assets/sounds/fajr_special.mp3') as number)
-      : (require('../../assets/sounds/makkah.mp3') as number);
-    try {
-      await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: false, allowsRecording: false });
-      if (devSoundRef.current) { try { devSoundRef.current.remove(); } catch {} devSoundRef.current = null; }
-      const player = createAudioPlayer(soundFile);
-      player.volume = 1.0;
-      player.play();
-      devSoundRef.current = player;
-    } catch {}
-    setDevPrayer(prayer);
-  }, []);
-
-  const dismissDevAthan = useCallback(async () => {
-    if (devSoundRef.current) {
-      try { devSoundRef.current.pause(); devSoundRef.current.remove(); } catch {}
-      devSoundRef.current = null;
-    }
-    setDevPrayer(null);
-  }, []);
-
-  // Release dev Athan player if the screen unmounts mid-playback
-  useEffect(() => {
-    return () => {
-      if (devSoundRef.current) {
-        try { devSoundRef.current.remove(); } catch {}
-        devSoundRef.current = null;
-      }
-    };
-  }, []);
 
   // ── Progress bar for hero card ──────────────────────────────────────────────
   const progressAnim = useSharedValue(0);
@@ -212,8 +172,6 @@ export default function HomeScreen() {
           loggedCount={loggedCount}
           onPress={() => router.push('/(tabs)/tracker' as never)}
         />
-
-        {__DEV__ && <DevAthanPanel onTrigger={triggerDevAthan} />}
       </ScrollView>
 
       {logTarget && (
@@ -226,11 +184,6 @@ export default function HomeScreen() {
           }}
           onClose={() => setLogTarget(null)}
         />
-      )}
-
-      {/* Dev-only: self-contained overlay instance for testing */}
-      {__DEV__ && devPrayer && (
-        <AthanOverlay prayer={devPrayer} onDismiss={dismissDevAthan} />
       )}
     </View>
   );
@@ -984,62 +937,5 @@ function DailyProgressCard({
         </View>
       </Pressable>
     </Reanimated.View>
-  );
-}
-
-// ─── Dev Athan Panel (only rendered in __DEV__) ───────────────────────────────
-
-function DevAthanPanel({ onTrigger }: { onTrigger: (prayer: PrayerName) => void }) {
-  return (
-    <View
-      style={{
-        marginHorizontal: 16,
-        marginTop: 16,
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: colors.warning + '66',
-        backgroundColor: colors.bg.card,
-        padding: 14,
-        gap: 10,
-      }}
-    >
-      <Text
-        style={{
-          fontFamily: fonts.latin,
-          fontSize: 11,
-          color: colors.warning,
-          letterSpacing: 1,
-          textTransform: 'uppercase',
-        }}
-      >
-        DEV — Test Athan Overlay
-      </Text>
-
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {PRAYERS_DISPLAY.map((prayer) => (
-          <Pressable
-            key={prayer}
-            onPress={() => onTrigger(prayer)}
-            style={({ pressed }) => ({
-              backgroundColor: pressed ? colors.teal.light : colors.teal.DEFAULT,
-              paddingHorizontal: 14,
-              paddingVertical: 8,
-              borderRadius: 8,
-            })}
-          >
-            <Text
-              style={{
-                fontFamily: fonts.arabic,
-                fontSize: 14,
-                color: colors.text.primary,
-                lineHeight: 22,
-              }}
-            >
-              {PRAYER_NAME_AR[prayer]}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
   );
 }
