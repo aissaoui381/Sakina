@@ -183,6 +183,8 @@ export const fr = {
     title:    'Qibla',
     compass:  'Boussole',
     map:      'Carte',
+    directionHint: 'Direction de la Kaaba',
+    aligned:       'Tu fais face à la Qibla ✓',
     distance: 'Distance La Mecque: {{km}} km',
     calibrate:"Bouge l'appareil en forme de 8",
     accuracy: {

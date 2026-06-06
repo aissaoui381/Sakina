@@ -27,11 +27,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '@/constants/colors';
+import { calculateQibla, distanceToKaabaKm } from '@/lib/qibla';
 import { useAppStore } from '@/stores/useAppStore';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const KAABA = { lat: 21.4225, lng: 39.8262 };
 const COMPASS_SIZE = 280;
 const CX = COMPASS_SIZE / 2;   // 140
 const CY = COMPASS_SIZE / 2;   // 140
@@ -40,27 +40,6 @@ const TICK_R  = 125;
 const LABEL_R = 107;
 
 // ─── Pure math ────────────────────────────────────────────────────────────────
-
-function calculateQibla(userLat: number, userLng: number): number {
-  const kaabaLat = KAABA.lat;
-  const kaabaLng = KAABA.lng;
-  const dLng = (kaabaLng - userLng) * (Math.PI / 180);
-  const lat1 = userLat * (Math.PI / 180);
-  const lat2 = kaabaLat * (Math.PI / 180);
-  const x = Math.sin(dLng) * Math.cos(lat2);
-  const y = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
-  return (Math.atan2(x, y) * (180 / Math.PI) + 360) % 360;
-}
-
-function distanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const R = 6371;
-  const dLat = (lat2 - lat1) * (Math.PI / 180);
-  const dLng = (lng2 - lng1) * (Math.PI / 180);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
 
 function getCardinalAr(angle: number): string {
   const dirs = ['ش', 'ش.ش', 'ش', 'ش.ج', 'ج', 'ج.غ', 'غ', 'ش.غ'];
@@ -112,7 +91,7 @@ function useQiblaCompass(): QiblaState {
 
       if (lat && lng) {
         const qiblaAngle = calculateQibla(lat, lng);
-        const km = distanceKm(lat, lng, KAABA.lat, KAABA.lng);
+        const km = distanceToKaabaKm(lat, lng);
         setState((prev) => ({
           ...prev,
           qiblaAngle,

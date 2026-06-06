@@ -183,6 +183,8 @@ export const arDZ = {
     title:       'القبلة',
     compass:     'بوصلة',
     map:         'خريطة',
+    directionHint: 'اتجاه الكعبة',
+    aligned:       'راك تواجه القبلة ✓',
     distance:    'المسافة للمكة: {{km}} كم',
     calibrate:   'حرّك الهاتف على شكل 8 للمعايرة',
     accuracy:    {

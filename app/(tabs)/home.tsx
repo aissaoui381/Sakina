@@ -28,6 +28,7 @@ import { usePrayerTimes } from '@/hooks/usePrayerTimes';
 import { useAppStore } from '@/stores/useAppStore';
 import type { PrayerName } from '@/lib/prayerTimes';
 import { PrayerHeroCard } from '@/components/PrayerHeroCard';
+import { MiniQiblaCard } from '@/components/MiniQiblaCard';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -163,6 +164,12 @@ export default function HomeScreen() {
             onLogPress={(p) => setLogTarget(p)}
           />
         )}
+
+        <MiniQiblaCard
+          label={t('nav.qibla')}
+          hint={t('qibla.directionHint')}
+          alignedText={t('qibla.aligned')}
+        />
 
         <QuickActionsRow />
 
