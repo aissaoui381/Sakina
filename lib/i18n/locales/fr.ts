@@ -23,6 +23,8 @@ export const fr = {
     quickActions: 'Accès rapide',
     loading:      'Calcul des horaires...',
     locationNeeded: 'Position requise',
+    athanOn:      'Adhan activé',
+    athanOff:     'Adhan désactivé',
   },
   tracker: {
     streak:       '{{count}} jours consécutifs 🔥',

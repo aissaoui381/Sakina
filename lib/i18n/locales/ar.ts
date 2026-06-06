@@ -23,6 +23,8 @@ export const ar = {
     quickActions: 'وصول سريع',
     loading:      'جارٍ حساب الأوقات...',
     locationNeeded: 'الموقع مطلوب',
+    athanOn:      'الأذان مفعّل',
+    athanOff:     'الأذان متوقف',
   },
   tracker: {
     streak:       '{{count}} أيام متتالية 🔥',

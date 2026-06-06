@@ -23,6 +23,8 @@ export const arDZ = {
     quickActions: 'وصول سريع',
     loading:      'يحسب الأوقات...',
     locationNeeded: 'نحتاجو للموقع',
+    athanOn:      'الأذان مشغّل',
+    athanOff:     'الأذان مطفي',
   },
   tracker: {
     streak:       '{{count}} أيام بالصح 🔥',

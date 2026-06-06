@@ -17,6 +17,7 @@ import Reanimated, {
   withTiming,
 } from 'react-native-reanimated';
 import { router } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { colors } from '@/constants/colors';
@@ -26,6 +27,7 @@ import { getHijriDate } from '@/lib/hijriDate';
 import { usePrayerTimes } from '@/hooks/usePrayerTimes';
 import { useAppStore } from '@/stores/useAppStore';
 import type { PrayerName } from '@/lib/prayerTimes';
+import { PrayerHeroCard } from '@/components/PrayerHeroCard';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -53,6 +55,7 @@ function todayKey() {
 
 export default function HomeScreen() {
   const insets       = useSafeAreaInsets();
+  const { t }        = useTranslation();
   const onboarding   = useAppStore((s) => s.onboarding);
   const language     = useAppStore((s) => s.language);
   const isFr         = language === 'fr';
@@ -89,8 +92,8 @@ export default function HomeScreen() {
   const loggedCount = PRAYERS_DISPLAY.filter((p) => logs[p] !== null).length;
 
 
-  // ── Progress bar for hero card ──────────────────────────────────────────────
-  const progressAnim = useSharedValue(0);
+  // ── Progress through current prayer period (0..1) for the hero ring ─────────
+  const [progress, setProgress] = useState(0);
 
   useEffect(() => {
     if (!today || !nextPrayer) return;
@@ -112,14 +115,9 @@ export default function HomeScreen() {
     const elapsed = now.getTime() - start.getTime();
     const ratio   = total > 0 ? Math.min(Math.max(elapsed / total, 0), 1) : 0;
 
-    // ease-out cubic: elements settling feel natural, not mechanical
-    progressAnim.value = withTiming(ratio, { duration: 700, easing: Easing.out(Easing.cubic) });
+    setProgress(ratio);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nextPrayer?.name, currentPrayer]);
-
-  const progressStyle = useAnimatedStyle(() => ({
-    width: `${progressAnim.value * 100}%` as `${number}%`,
-  }));
+  }, [nextPrayer?.name, currentPrayer, countdown]);
 
   // ── Gregorian date string ───────────────────────────────────────────────────
   const gregFormatted = useMemo(() => {
@@ -144,12 +142,14 @@ export default function HomeScreen() {
           insetTop={insets.top}
         />
 
-        <NextPrayerHeroCard
-          nextPrayer={nextPrayer?.name ?? null}
+        <PrayerHeroCard
+          prayerName={nextPrayer ? t(`prayer.${nextPrayer.name}`) : '—'}
+          nextLabel={t('home.nextPrayer')}
           countdown={countdown}
-          nextTime={nextPrayer ? formatTime(nextPrayer.time) : '--:--'}
-          progressStyle={progressStyle}
+          timeLabel={nextPrayer ? formatTime(nextPrayer.time) : '--:--'}
+          progress={progress}
           athanOn={athanOn}
+          athanLabel={athanOn ? t('home.athanOn') : t('home.athanOff')}
           onToggleAthan={() => setAthanOn((v) => !v)}
           loading={loading}
         />
@@ -272,174 +272,6 @@ function TopBar({
   );
 }
 
-// ─── Next Prayer Hero Card ────────────────────────────────────────────────────
-
-function NextPrayerHeroCard({
-  nextPrayer,
-  countdown,
-  nextTime,
-  progressStyle,
-  athanOn,
-  onToggleAthan,
-  loading,
-}: {
-  nextPrayer: PrayerName | null;
-  countdown: string;
-  nextTime: string;
-  progressStyle: object;
-  athanOn: boolean;
-  onToggleAthan: () => void;
-  loading: boolean;
-}) {
-  return (
-    <View
-      style={{
-        marginHorizontal: 16,
-        marginTop: 8,
-        borderRadius: 20,
-        backgroundColor: colors.bg.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-        overflow: 'hidden',
-        paddingHorizontal: 20,
-        paddingTop: 28,
-        paddingBottom: 20,
-      }}
-    >
-      {/* Islamic pattern overlay — subtle teal dots */}
-      <View
-        style={{
-          position: 'absolute',
-          top: 0,
-          right: 0,
-          width: 100,
-          height: 100,
-          opacity: 0.07,
-        }}
-        pointerEvents="none"
-      >
-        <Text style={{ fontSize: 80, color: colors.teal.bright }}>✦</Text>
-      </View>
-
-      {/* Label */}
-      <Text
-        style={{
-          fontFamily: fonts.arabic,
-          fontSize: 13,
-          color: colors.text.secondary,
-          textAlign: 'center',
-          lineHeight: 22,
-          marginBottom: 4,
-        }}
-      >
-        الصلاة القادمة
-      </Text>
-
-      {/* Prayer name */}
-      <Text
-        style={{
-          fontFamily: fonts.arabic,
-          fontSize: 46,
-          color: colors.text.arabic,
-          textAlign: 'center',
-          lineHeight: 68,
-        }}
-      >
-        {loading ? '...' : (nextPrayer ? PRAYER_NAME_AR[nextPrayer] : '—')}
-      </Text>
-
-      {/* Countdown */}
-      <Text
-        style={{
-          fontFamily: fonts.latin,
-          fontSize: 32,
-          color: colors.teal.bright,
-          textAlign: 'center',
-          letterSpacing: 2,
-          marginTop: 4,
-        }}
-      >
-        {loading ? '--:--' : countdown}
-      </Text>
-
-      {/* Clock time */}
-      <Text
-        style={{
-          fontFamily: fonts.latin,
-          fontSize: 14,
-          color: colors.text.secondary,
-          textAlign: 'center',
-          marginTop: 4,
-        }}
-      >
-        {nextTime}
-      </Text>
-
-      {/* Progress bar */}
-      <View
-        style={{
-          marginTop: 20,
-          height: 4,
-          borderRadius: 2,
-          backgroundColor: colors.teal.muted,
-          overflow: 'hidden',
-        }}
-      >
-        <Reanimated.View
-          style={[
-            {
-              height: 4,
-              borderRadius: 2,
-              backgroundColor: colors.teal.bright,
-            },
-            progressStyle,
-          ]}
-        />
-      </View>
-
-      {/* Athan toggle — scale + haptic on every press */}
-      <Pressable
-        onPress={() => {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          onToggleAthan();
-        }}
-        style={({ pressed }) => ({
-          marginTop: 16,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 8,
-          transform: [{ scale: pressed ? 0.94 : 1 }],
-          opacity: pressed ? 0.8 : 1,
-        })}
-        hitSlop={12}
-      >
-        <View
-          style={{
-            width: 28, height: 28, borderRadius: 8,
-            backgroundColor: athanOn ? `${colors.teal.DEFAULT}55` : colors.bg.input,
-            borderWidth: 1,
-            borderColor: athanOn ? colors.teal.bright : colors.border,
-            alignItems: 'center', justifyContent: 'center',
-          }}
-        >
-          <Text style={{ fontSize: 13 }}>{athanOn ? '🔔' : '🔕'}</Text>
-        </View>
-        <Text
-          style={{
-            fontFamily: fonts.arabic,
-            fontSize: 13,
-            color: athanOn ? colors.teal.bright : colors.text.muted,
-            lineHeight: 22,
-          }}
-        >
-          {athanOn ? 'الأذان مفعّل' : 'الأذان متوقف'}
-        </Text>
-      </Pressable>
-    </View>
-  );
-}
-
 // ─── Prayer Times Row ─────────────────────────────────────────────────────────
 
 function PrayerTimesRow({
@@ -460,12 +292,13 @@ function PrayerTimesRow({
       style={{
         marginHorizontal: 16,
         marginTop: 12,
-        borderRadius: 16,
+        borderRadius: 18,
         backgroundColor: colors.bg.card,
         borderWidth: 1,
         borderColor: colors.border,
         flexDirection: 'row',
-        paddingVertical: 12,
+        paddingVertical: 10,
+        paddingHorizontal: 6,
       }}
     >
       {PRAYERS_DISPLAY.map((prayer) => (
@@ -482,6 +315,15 @@ function PrayerTimesRow({
   );
 }
 
+const PRAYER_ICON: Record<PrayerName, string> = {
+  fajr:    '🌄',
+  sunrise: '🌅',
+  dhuhr:   '☀️',
+  asr:     '⛅',
+  maghrib: '🌇',
+  isha:    '🌙',
+};
+
 function PrayerTimeCell({
   prayer,
   time,
@@ -495,6 +337,8 @@ function PrayerTimeCell({
   status: LogStatus;
   onPress: () => void;
 }) {
+  const { t } = useTranslation();
+
   const dotColor =
     status === 'on_time'      ? colors.prayer.onTime
     : status === 'late'       ? colors.prayer.late
@@ -511,21 +355,30 @@ function PrayerTimeCell({
       style={({ pressed }) => ({
         flex: 1,
         alignItems: 'center',
-        paddingVertical: 4,
+        paddingVertical: 8,
+        marginHorizontal: 2,
+        borderRadius: 14,
+        // Current prayer glows teal
+        backgroundColor: isCurrent ? `${colors.teal.DEFAULT}40` : 'transparent',
+        borderWidth: 1,
+        borderColor: isCurrent ? `${colors.teal.bright}55` : 'transparent',
         transform: [{ scale: pressed ? 0.93 : 1 }],
         opacity: pressed ? 0.75 : 1,
       })}
     >
+      {/* Per-prayer icon */}
+      <Text style={{ fontSize: 16, marginBottom: 3 }}>{PRAYER_ICON[prayer]}</Text>
+
       <Text
         style={{
           fontFamily: fonts.arabic,
           fontSize: 12,
           color: isCurrent ? colors.teal.bright : colors.text.secondary,
           lineHeight: 20,
-          marginBottom: 4,
+          marginBottom: 2,
         }}
       >
-        {PRAYER_NAME_AR[prayer]}
+        {t(`prayer.${prayer}`)}
       </Text>
       <Text
         style={{

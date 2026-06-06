@@ -23,6 +23,8 @@ export const arMA = {
     quickActions: 'وصول سريع',
     loading:      'كيحسب الأوقات...',
     locationNeeded: 'محتاجين للموقع',
+    athanOn:      'الأذان خدّام',
+    athanOff:     'الأذان مطفي',
   },
   tracker: {
     streak:       '{{count}} أيام مزيانين 🔥',
