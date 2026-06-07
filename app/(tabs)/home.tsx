@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   Share,
   Text,
@@ -96,6 +97,21 @@ export default function HomeScreen() {
 
   const loggedCount = PRAYERS_DISPLAY.filter((p) => logs[p] !== null).length;
 
+  // Pull-to-refresh — reloads today's logs (prayer times recompute on their own)
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      const raw = await AsyncStorage.getItem(todayKey());
+      setLogs(raw ? (JSON.parse(raw) as PrayerLogs) : {
+        fajr: null, sunrise: null, dhuhr: null, asr: null, maghrib: null, isha: null,
+      });
+    } finally {
+      setTimeout(() => setRefreshing(false), 500);
+    }
+  }, []);
+
 
   // ── Progress through current prayer period (0..1) for the hero ring ─────────
   const [progress, setProgress] = useState(0);
@@ -147,6 +163,15 @@ export default function HomeScreen() {
       <ScrollView
         contentContainerStyle={{ paddingBottom: 32 }}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.teal.bright}
+            colors={[colors.teal.bright]}
+            progressBackgroundColor={colors.bg.card}
+          />
+        }
       >
         <TopBar
           greeting={greeting}
