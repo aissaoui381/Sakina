@@ -32,6 +32,7 @@ import { useAppStore } from '@/stores/useAppStore';
 import type { PrayerName } from '@/lib/prayerTimes';
 import { PrayerHeroCard } from '@/components/PrayerHeroCard';
 import { MiniQiblaCard } from '@/components/MiniQiblaCard';
+import { NextEventCard } from '@/components/NextEventCard';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -194,10 +195,19 @@ export default function HomeScreen() {
         </Reanimated.View>
 
         <Reanimated.View entering={FadeInDown.delay(290).duration(450).springify().damping(18)}>
-          <VerseOfTheDayCard verse={verse} isFr={isFr} />
+          <NextEventCard
+            isFr={isFr}
+            remainingLabel={t('home.remaining')}
+            daysLabel={t('home.days')}
+            todayLabel={t('home.today')}
+          />
         </Reanimated.View>
 
         <Reanimated.View entering={FadeInDown.delay(360).duration(450).springify().damping(18)}>
+          <VerseOfTheDayCard verse={verse} isFr={isFr} />
+        </Reanimated.View>
+
+        <Reanimated.View entering={FadeInDown.delay(430).duration(450).springify().damping(18)}>
           <DailyProgressCard
             loggedCount={loggedCount}
             onPress={() => router.push('/(tabs)/tracker' as never)}

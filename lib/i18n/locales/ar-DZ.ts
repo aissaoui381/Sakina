@@ -28,6 +28,9 @@ export const arDZ = {
     greetingMorning:   'صبّحك الله بالخير 🌅',
     greetingAfternoon: 'نهارك مبروك 🤲',
     greetingEvening:   'مساك الله بالخير 🌙',
+    remaining:         'باقي',
+    days:              'يوم',
+    today:             'اليوم! 🎉',
   },
   tracker: {
     streak:       '{{count}} أيام بالصح 🔥',

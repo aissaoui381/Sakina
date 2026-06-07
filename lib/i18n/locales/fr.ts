@@ -28,6 +28,9 @@ export const fr = {
     greetingMorning:   'Bonjour 🌅',
     greetingAfternoon: 'Bon après-midi 🤲',
     greetingEvening:   'Bonsoir 🌙',
+    remaining:         'Dans',
+    days:              'jours',
+    today:             "Aujourd'hui ! 🎉",
   },
   tracker: {
     streak:       '{{count}} jours consécutifs 🔥',

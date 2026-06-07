@@ -28,6 +28,9 @@ export const ar = {
     greetingMorning:   'صباح الخير 🌅',
     greetingAfternoon: 'طاب نهارك 🤲',
     greetingEvening:   'مساء الخير 🌙',
+    remaining:         'باقي',
+    days:              'يوم',
+    today:             'اليوم! 🎉',
   },
   tracker: {
     streak:       '{{count}} أيام متتالية 🔥',

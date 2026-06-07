@@ -28,6 +28,9 @@ export const arMA = {
     greetingMorning:   'صباح الخير 🌅',
     greetingAfternoon: 'نهارك سعيد 🤲',
     greetingEvening:   'مسا الخير 🌙',
+    remaining:         'باقي',
+    days:              'يوم',
+    today:             'اليوم! 🎉',
   },
   tracker: {
     streak:       '{{count}} أيام مزيانين 🔥',
