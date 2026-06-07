@@ -25,6 +25,9 @@ export const fr = {
     locationNeeded: 'Position requise',
     athanOn:      'Adhan activé',
     athanOff:     'Adhan désactivé',
+    greetingMorning:   'Bonjour 🌅',
+    greetingAfternoon: 'Bon après-midi 🤲',
+    greetingEvening:   'Bonsoir 🌙',
   },
   tracker: {
     streak:       '{{count}} jours consécutifs 🔥',

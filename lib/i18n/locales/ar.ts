@@ -25,6 +25,9 @@ export const ar = {
     locationNeeded: 'الموقع مطلوب',
     athanOn:      'الأذان مفعّل',
     athanOff:     'الأذان متوقف',
+    greetingMorning:   'صباح الخير 🌅',
+    greetingAfternoon: 'طاب نهارك 🤲',
+    greetingEvening:   'مساء الخير 🌙',
   },
   tracker: {
     streak:       '{{count}} أيام متتالية 🔥',

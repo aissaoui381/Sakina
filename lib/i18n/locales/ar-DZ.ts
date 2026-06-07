@@ -25,6 +25,9 @@ export const arDZ = {
     locationNeeded: 'نحتاجو للموقع',
     athanOn:      'الأذان مشغّل',
     athanOff:     'الأذان مطفي',
+    greetingMorning:   'صبّحك الله بالخير 🌅',
+    greetingAfternoon: 'نهارك مبروك 🤲',
+    greetingEvening:   'مساك الله بالخير 🌙',
   },
   tracker: {
     streak:       '{{count}} أيام بالصح 🔥',

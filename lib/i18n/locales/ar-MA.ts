@@ -25,6 +25,9 @@ export const arMA = {
     locationNeeded: 'محتاجين للموقع',
     athanOn:      'الأذان خدّام',
     athanOff:     'الأذان مطفي',
+    greetingMorning:   'صباح الخير 🌅',
+    greetingAfternoon: 'نهارك سعيد 🤲',
+    greetingEvening:   'مسا الخير 🌙',
   },
   tracker: {
     streak:       '{{count}} أيام مزيانين 🔥',

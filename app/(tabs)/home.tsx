@@ -133,6 +133,14 @@ export default function HomeScreen() {
     });
   }, [isFr]);
 
+  // Time-aware greeting (recomputed on each render; cheap)
+  const greeting = useMemo(() => {
+    const h = new Date().getHours();
+    if (h < 12) return t('home.greetingMorning');
+    if (h < 18) return t('home.greetingAfternoon');
+    return t('home.greetingEvening');
+  }, [t]);
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg.primary }}>
       <ScrollView
@@ -140,6 +148,7 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
       >
         <TopBar
+          greeting={greeting}
           city={city}
           hijriFormatted={isFr ? hijri.formattedFr : hijri.formatted}
           gregFormatted={gregFormatted}
@@ -214,11 +223,13 @@ export default function HomeScreen() {
 // ─── Top Bar ──────────────────────────────────────────────────────────────────
 
 function TopBar({
+  greeting,
   city,
   hijriFormatted,
   gregFormatted,
   insetTop,
 }: {
+  greeting: string;
   city: string;
   hijriFormatted: string;
   gregFormatted: string;
@@ -236,6 +247,18 @@ function TopBar({
       }}
     >
       <View style={{ flex: 1 }}>
+        {/* Time-aware greeting */}
+        <Text
+          style={{
+            fontFamily: fonts.arabic,
+            fontSize: 14,
+            color: colors.text.secondary,
+            lineHeight: 24,
+          }}
+        >
+          {greeting}
+        </Text>
+        {/* Location pin + city */}
         <Text
           style={{
             fontFamily: fonts.arabic,
@@ -244,7 +267,7 @@ function TopBar({
             lineHeight: 32,
           }}
         >
-          {city}
+          📍 {city}
         </Text>
         <Text
           style={{
