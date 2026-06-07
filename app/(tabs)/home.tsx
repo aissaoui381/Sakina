@@ -14,6 +14,8 @@ import Reanimated, {
   FadeInDown,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
+  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
@@ -359,6 +361,27 @@ function PrayerTimeCell({
 }) {
   const { t } = useTranslation();
 
+  // Breathing pulse on the current prayer — draws the eye to "now"
+  const pulse = useSharedValue(0);
+  useEffect(() => {
+    if (isCurrent) {
+      pulse.value = withRepeat(
+        withSequence(
+          withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.quad) }),
+          withTiming(0, { duration: 1100, easing: Easing.inOut(Easing.quad) }),
+        ),
+        -1,
+        false,
+      );
+    } else {
+      pulse.value = 0;
+    }
+  }, [isCurrent, pulse]);
+
+  const pulseStyle = useAnimatedStyle(() => ({
+    opacity: 0.35 + pulse.value * 0.45,
+  }));
+
   const dotColor =
     status === 'on_time'      ? colors.prayer.onTime
     : status === 'late'       ? colors.prayer.late
@@ -386,6 +409,23 @@ function PrayerTimeCell({
         opacity: pressed ? 0.75 : 1,
       })}
     >
+      {/* Pulsing glow border for the current prayer */}
+      {isCurrent && (
+        <Reanimated.View
+          pointerEvents="none"
+          style={[
+            {
+              position: 'absolute',
+              top: 0, left: 0, right: 0, bottom: 0,
+              borderRadius: 14,
+              borderWidth: 1.5,
+              borderColor: colors.teal.bright,
+            },
+            pulseStyle,
+          ]}
+        />
+      )}
+
       {/* Per-prayer icon */}
       <Text style={{ fontSize: 16, marginBottom: 3 }}>{PRAYER_ICON[prayer]}</Text>
 
