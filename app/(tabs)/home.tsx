@@ -174,8 +174,17 @@ export default function HomeScreen() {
           loading={loading}
         />
 
+        {/* 3D bosla sits right under the name + hour, overlapping the hero */}
+        <Reanimated.View entering={FadeInDown.delay(60).duration(450).springify().damping(18)}>
+          <MiniQiblaCard
+            label={t('nav.qibla')}
+            hint={t('qibla.directionHint')}
+            alignedText={t('qibla.aligned')}
+          />
+        </Reanimated.View>
+
         {today && (
-          <Reanimated.View entering={FadeInDown.delay(60).duration(450).springify().damping(18)}>
+          <Reanimated.View entering={FadeInDown.delay(140).duration(450).springify().damping(18)}>
             <PrayerListCard
               today={today}
               currentPrayer={currentPrayer}
@@ -186,16 +195,8 @@ export default function HomeScreen() {
           </Reanimated.View>
         )}
 
-        <Reanimated.View entering={FadeInDown.delay(140).duration(450).springify().damping(18)}>
-          <FeatureGrid items={gridItems} />
-        </Reanimated.View>
-
         <Reanimated.View entering={FadeInDown.delay(220).duration(450).springify().damping(18)}>
-          <MiniQiblaCard
-            label={t('nav.qibla')}
-            hint={t('qibla.directionHint')}
-            alignedText={t('qibla.aligned')}
-          />
+          <FeatureGrid items={gridItems} />
         </Reanimated.View>
 
         <Reanimated.View entering={FadeInDown.delay(290).duration(450).springify().damping(18)}>

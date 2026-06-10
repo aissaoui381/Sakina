@@ -1,9 +1,11 @@
 /**
- * MiniQiblaCard — a compact live Qibla compass for the home screen.
+ * MiniQiblaCard — premium 3D Qibla compass for the home screen.
  *
- * Small SVG dial with an animated needle pointing to the Kaaba, using the OS
- * sensor-fused `trueHeading` (same accurate source as the full Qibla screen).
- * Tapping opens the full Qibla compass. Fully language-driven.
+ * Sits directly under the hero (overlapping its bottom curve). The dial is a
+ * fully vector "machined" instrument: metallic bezel, domed dial lit from the
+ * upper-left, faceted two-tone gold needle with a Kaaba marker, glossy
+ * highlight and soft needle shadow — all SVG, so it renders identically on
+ * web and native. Needle uses the OS sensor-fused `trueHeading`.
  */
 
 import * as Haptics from 'expo-haptics';
@@ -17,20 +19,130 @@ import Reanimated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
+import Svg, {
+  Circle,
+  Defs,
+  Ellipse,
+  G,
+  Line,
+  LinearGradient,
+  Path,
+  RadialGradient,
+  Rect,
+  Stop,
+  Text as SvgText,
+} from 'react-native-svg';
 
 import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
 import { calculateQibla } from '@/lib/qibla';
 import { useAppStore } from '@/stores/useAppStore';
 
-const SIZE = 84;
+const SIZE = 104;
 const C = SIZE / 2;
 
 interface MiniQiblaCardProps {
-  label:       string;  // "القبلة" translated
-  hint:        string;  // "اتجاه الكعبة" / "Direction de la Kaaba"
-  alignedText: string;  // "أنت تواجه القبلة" / "Aligné"
+  label:       string;  // "القبلة"
+  hint:        string;  // "اتجاه الكعبة"
+  alignedText: string;  // "راك قبالة القبلة ✓"
+}
+
+/** Static 3D dial (everything that doesn't rotate). */
+function Dial({ aligned }: { aligned: boolean }) {
+  // 12 tick marks, North tick emphasized
+  const ticks = Array.from({ length: 12 }, (_, i) => {
+    const deg = i * 30;
+    const rad = (deg * Math.PI) / 180;
+    const isN = deg === 0;
+    const r1 = 38, r2 = isN ? 31 : 34;
+    return (
+      <Line
+        key={deg}
+        x1={C + r1 * Math.sin(rad)} y1={C - r1 * Math.cos(rad)}
+        x2={C + r2 * Math.sin(rad)} y2={C - r2 * Math.cos(rad)}
+        stroke={isN ? colors.teal.bright : 'rgba(255,255,255,0.22)'}
+        strokeWidth={isN ? 2.5 : 1}
+        strokeLinecap="round"
+      />
+    );
+  });
+
+  return (
+    <Svg width={SIZE} height={SIZE}>
+      <Defs>
+        {/* metallic bezel — lit top, dark bottom */}
+        <LinearGradient id="bezel" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0"   stopColor="#56B8AE" />
+          <Stop offset="0.5" stopColor="#15323F" />
+          <Stop offset="1"   stopColor="#081A28" />
+        </LinearGradient>
+        {/* domed dial — light source upper-left */}
+        <RadialGradient id="dial" cx="38%" cy="30%" r="80%">
+          <Stop offset="0"   stopColor="#1C3B54" />
+          <Stop offset="0.6" stopColor="#0E2336" />
+          <Stop offset="1"   stopColor="#071322" />
+        </RadialGradient>
+      </Defs>
+
+      {/* aligned glow halo */}
+      {aligned && (
+        <Circle cx={C} cy={C} r={C - 1.5} stroke={colors.success} strokeOpacity={0.55} strokeWidth={2.5} fill="none" />
+      )}
+
+      {/* bezel → groove → dial */}
+      <Circle cx={C} cy={C} r={C - 3}  fill="url(#bezel)" />
+      <Circle cx={C} cy={C} r={C - 8}  fill="#05101C" />
+      <Circle cx={C} cy={C} r={C - 10} fill="url(#dial)" stroke="rgba(255,255,255,0.08)" strokeWidth={0.75} />
+
+      {ticks}
+
+      <SvgText
+        x={C} y={22}
+        fill={colors.teal.bright}
+        fontSize={9} fontWeight="bold"
+        textAnchor="middle" fontFamily="Inter"
+      >
+        N
+      </SvgText>
+
+      {/* glossy dome highlight */}
+      <Ellipse cx={C - 6} cy={C - 16} rx={26} ry={13} fill="#FFFFFF" fillOpacity={0.055} />
+    </Svg>
+  );
+}
+
+/** Rotating faceted needle + Kaaba marker. */
+function Needle({ aligned }: { aligned: boolean }) {
+  const tipLight = aligned ? '#7FE08F' : '#F0D386';
+  const tipDark  = aligned ? '#3E9A52' : '#A8862F';
+
+  return (
+    <Svg width={SIZE} height={SIZE}>
+      {/* soft shadow under the needle (offset toward lower-right) */}
+      <Path
+        d={`M ${C + 2} 21 L ${C + 8} ${C + 3} L ${C + 2} ${C + 9} L ${C - 4} ${C + 3} Z`}
+        fill="#000" fillOpacity={0.30}
+      />
+      {/* north tip — two facets for the 3D edge */}
+      <Path d={`M ${C} 18 L ${C} ${C + 6} L ${C - 6} ${C} Z`} fill={tipDark} />
+      <Path d={`M ${C} 18 L ${C + 6} ${C} L ${C} ${C + 6} Z`} fill={tipLight} />
+      {/* tail — two muted facets */}
+      <Path d={`M ${C} ${C + 6} L ${C - 4} ${C + 10} L ${C} ${SIZE - 22} Z`} fill="#1D3346" />
+      <Path d={`M ${C} ${C + 6} L ${C + 4} ${C + 10} L ${C} ${SIZE - 22} Z`} fill="#2F4D63" />
+      {/* Kaaba marker at the tip */}
+      <Rect x={C - 5} y={9} width={10} height={10} rx={2} fill="#141414" stroke={colors.gold} strokeWidth={1} />
+      <Rect x={C - 5} y={12.5} width={10} height={2.2} fill={colors.gold} />
+      {/* center cap */}
+      <Defs>
+        <RadialGradient id="cap" cx="38%" cy="32%" r="75%">
+          <Stop offset="0" stopColor="#7FE0D8" />
+          <Stop offset="1" stopColor="#0F4C4C" />
+        </RadialGradient>
+      </Defs>
+      <Circle cx={C} cy={C} r={7.5} fill="url(#cap)" stroke="rgba(255,255,255,0.25)" strokeWidth={0.75} />
+      <Circle cx={C - 2} cy={C - 2.5} r={2} fill="#FFFFFF" fillOpacity={0.45} />
+    </Svg>
+  );
 }
 
 function MiniQiblaCardBase({ label, hint, alignedText }: MiniQiblaCardProps) {
@@ -92,36 +204,18 @@ function MiniQiblaCardBase({ label, hint, alignedText }: MiniQiblaCardProps) {
         pressed && { transform: [{ scale: 0.97 }], opacity: 0.9 },
       ]}
     >
-      {/* Compass dial */}
+      {/* 3D compass — static dial + rotating needle overlay */}
       <View style={{ width: SIZE, height: SIZE }}>
-        <Svg width={SIZE} height={SIZE}>
-          <Circle cx={C} cy={C} r={C - 3} fill={colors.bg.input}
-            stroke={aligned ? colors.success : `${colors.teal.bright}55`} strokeWidth={1.5} />
-          {/* N marker */}
-          <SvgText x={C} y={12} fill={colors.text.muted} fontSize={9}
-            textAnchor="middle" fontFamily="Inter">N</SvgText>
-        </Svg>
-        {/* Rotating needle */}
+        <Dial aligned={aligned} />
         <Reanimated.View style={[StyleSheet.absoluteFill, needleStyle]}>
-          <Svg width={SIZE} height={SIZE}>
-            <G>
-              {/* Kaaba-pointing tip */}
-              <Path d={`M ${C} 16 L ${C + 6} ${C} L ${C} ${C + 6} L ${C - 6} ${C} Z`}
-                fill={aligned ? colors.success : colors.gold} />
-              {/* tail */}
-              <Path d={`M ${C} ${C - 6} L ${C + 4} ${C + 4} L ${C} ${SIZE - 16} L ${C - 4} ${C + 4} Z`}
-                fill={colors.text.muted} opacity={0.6} />
-            </G>
-          </Svg>
+          <Needle aligned={aligned} />
         </Reanimated.View>
-        {/* center pivot */}
-        <View style={styles.pivot} pointerEvents="none" />
       </View>
 
       {/* Text side */}
       <View style={styles.textCol}>
         <Text style={styles.label}>{label}</Text>
-        <Text style={styles.hint} numberOfLines={1}>
+        <Text style={[styles.hint, aligned && { color: colors.success }]} numberOfLines={1}>
           {aligned ? alignedText : (qibla != null ? `${Math.round(qibla)}° · ${hint}` : hint)}
         </Text>
         <Text style={styles.cta}>›</Text>
@@ -136,27 +230,40 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 16,
     marginHorizontal: 16,
-    marginTop: 12,
+    // Overlaps the hero's bottom curve (Z-cascade)
+    marginTop: -30,
     padding: 14,
-    borderRadius: 18,
+    borderRadius: 26,
     backgroundColor: colors.bg.card,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'rgba(255,255,255,0.07)',
+    boxShadow: '0px 12px 32px rgba(4, 10, 20, 0.5)',
   },
   cardAligned: {
-    borderColor: `${colors.success}66`,
-    backgroundColor: `${colors.success}11`,
-  },
-  pivot: {
-    position: 'absolute',
-    top: C - 3, left: C - 3,
-    width: 6, height: 6, borderRadius: 3,
-    backgroundColor: colors.teal.bright,
+    borderColor: `${colors.success}55`,
+    boxShadow: '0px 12px 32px rgba(76, 175, 80, 0.18)',
   },
   textCol: { flex: 1 },
-  label: { fontFamily: fonts.arabic, fontSize: 16, color: colors.text.arabic, lineHeight: 26 },
-  hint:  { fontFamily: fonts.arabic, fontSize: 12, color: colors.text.secondary, lineHeight: 20, marginTop: 1 },
-  cta:   { position: 'absolute', right: 0, top: '50%', fontSize: 22, color: colors.text.muted },
+  label: {
+    fontFamily: fonts.arabic,
+    fontSize:   17,
+    color:      colors.text.arabic,
+    lineHeight: 28,
+  },
+  hint: {
+    fontFamily: fonts.arabic,
+    fontSize:   13,
+    color:      colors.text.secondary,
+    lineHeight: 22,
+    marginTop:  1,
+  },
+  cta: {
+    position: 'absolute',
+    right: 0,
+    top: '50%',
+    fontSize: 22,
+    color: colors.text.muted,
+  },
 });

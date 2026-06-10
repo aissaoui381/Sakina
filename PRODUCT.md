@@ -41,3 +41,28 @@ Anti-generic: not the standard "Islamic green + crescent" aesthetic. Not corpora
 - Large tap targets on prayer tracking (users tap half-asleep at Fajr)
 - WCAG AA minimum contrast ratios
 - Haptic feedback as primary feedback channel (Tasbih, prayer logging)
+
+## Monetization Decision (decided 2026-06)
+
+**Model: Freemium via RevenueCat — "Sakina+" (سكينة+)**
+
+Free forever (never paywalled): prayer times, Athan, Qibla, full Quran reading,
+Adhkar, Tasbih, tracker basics. Zero ads remains absolute.
+
+Sakina+ premium tier:
+- Monthly: €1.49 · Annual: €9.99 (positioned as "2 months free") · Lifetime: €24.99 one-time
+- Features: multi-device cloud sync (Clerk+Convex, already built), exclusive Athan
+  voices & reciter packs, premium themes (Ramadan gold, light mode), advanced
+  tracker statistics & home widgets, offline tafsir packs.
+
+Why RevenueCat:
+- Free until $2.5k/month revenue — zero cost at launch scale
+- First-class Expo/React Native SDK, no custom billing server
+- Wraps Google Play Billing → carrier billing works in Algeria (Djezzy/Mobilis/Ooredoo)
+- One dashboard for Play + App Store; webhooks into Convex later for entitlements
+
+Regional strategy (from the market analysis):
+- Algeria/Morocco home users: app is effectively free; lifetime IAP via carrier
+  billing for those who want it; Sadaqah-framed support button.
+- Diaspora (France/Belgium/Canada): primary subscription market — annual plan
+  is the hero offer.
