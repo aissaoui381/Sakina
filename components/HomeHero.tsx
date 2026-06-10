@@ -8,8 +8,17 @@
 
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { memo } from 'react';
+import { memo, useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Reanimated, {
+  Easing as RnEasing,
+  FadeInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import { colors } from '@/constants/colors';
@@ -37,6 +46,21 @@ function HomeHeroBase({
   prayerName, bigTime, nextLabel, inLabel, countdown,
   athanOn, onToggleAthan, loading,
 }: HomeHeroProps) {
+  // Countdown pill breathe: opacity 1 → 0.45 → 1 (repeat)
+  const pillOpacity = useSharedValue(1);
+
+  useEffect(() => {
+    pillOpacity.value = withRepeat(
+      withSequence(
+        withTiming(0.45, { duration: 900, easing: RnEasing.inOut(RnEasing.ease) }),
+        withTiming(1,    { duration: 900, easing: RnEasing.inOut(RnEasing.ease) }),
+      ),
+      -1,
+    );
+  }, [pillOpacity]);
+
+  const pillAnimStyle = useAnimatedStyle(() => ({ opacity: pillOpacity.value }));
+
   return (
     <View style={[styles.hero, { paddingTop: insetTop + 10 }]}>
       {/* ── Gradient + glow backdrop ── */}
@@ -95,32 +119,45 @@ function HomeHeroBase({
       {/* ── Greeting ── */}
       <Text style={styles.greeting}>{greeting}</Text>
 
-      {/* ── Focal block: live 3D Qibla dial BEHIND the prayer name + time + countdown ── */}
-      <Pressable
-        onPress={() => {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          router.push('/(tabs)/qibla' as never);
-        }}
-        style={({ pressed }) => [styles.focal, pressed && { opacity: 0.92 }]}
+      {/* ── Focal card: framed, animated entrance ── */}
+      <Reanimated.View
+        entering={FadeInDown.delay(80).duration(500).springify().damping(20)}
+        style={styles.focalCard}
       >
-        {/* Watch-face backdrop — the bosla, dimmed so the timer stays readable */}
-        <View style={styles.dialBackdrop} pointerEvents="none">
-          <QiblaDial size={224} backdrop />
-        </View>
-
-        <Text style={styles.prayerName} allowFontScaling={false}>
-          {loading ? '—' : prayerName}
-        </Text>
-        <Text style={styles.bigTime} allowFontScaling={false}>
-          {loading ? '--:--' : bigTime}
-        </Text>
-
-        <View style={styles.countdownPill}>
-          <Text style={styles.countdownText}>
-            {nextLabel} {inLabel} {loading ? '--:--' : countdown}
+        {/* Left: prayer label + name + big time + countdown — takes all available space */}
+        <Reanimated.View
+          entering={FadeInDown.delay(160).duration(420).springify().damping(22)}
+          style={styles.focalLeft}
+        >
+          <Text style={styles.nextLabelText} allowFontScaling={false}>
+            {nextLabel}
           </Text>
-        </View>
-      </Pressable>
+          <Text style={styles.prayerName} allowFontScaling={false}>
+            {loading ? '—' : prayerName}
+          </Text>
+          <Text style={styles.bigTime} allowFontScaling={false}>
+            {loading ? '--:--' : bigTime}
+          </Text>
+          <Reanimated.View style={[styles.countdownPill, pillAnimStyle]}>
+            <Text style={styles.countdownText} allowFontScaling={false}>
+              {inLabel} {loading ? '--:--' : countdown}
+            </Text>
+          </Reanimated.View>
+        </Reanimated.View>
+
+        {/* Right: small static bosla — taps through to Qibla screen. Static = no permission on home. */}
+        <Reanimated.View entering={FadeInDown.delay(240).duration(420).springify().damping(22)}>
+          <Pressable
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push('/(tabs)/qibla' as never);
+            }}
+            style={({ pressed }) => [styles.focalRight, pressed && { opacity: 0.75, transform: [{ scale: 0.95 }] }]}
+          >
+            <QiblaDial size={90} static />
+          </Pressable>
+        </Reanimated.View>
+      </Reanimated.View>
 
       {/* ── Hijri date row (taps to calendar) ── */}
       <Pressable
@@ -148,9 +185,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderBottomLeftRadius:  32,
     borderBottomRightRadius: 32,
-    paddingHorizontal: 18,
-    // extra bottom space so the prayer list can overlap upward (Z-cascade)
-    paddingBottom: 46,
+    paddingHorizontal: 16,
+    paddingBottom: 40,
   },
   topRow: {
     flexDirection:  'row',
@@ -196,46 +232,66 @@ const styles = StyleSheet.create({
     marginTop:  14,
   },
 
-  focal: {
+  focalCard: {
+    flexDirection:     'row',
+    alignItems:        'center',
+    marginTop:         12,
+    borderRadius:      20,
+    backgroundColor:   'rgba(255,255,255,0.07)',
+    borderWidth:       1,
+    borderColor:       'rgba(255,255,255,0.13)',
+    paddingHorizontal: 16,
+    paddingVertical:   14,
+    gap:               12,
+  },
+  focalLeft: {
+    flex:           1,
+    alignItems:     'flex-start',
+    justifyContent: 'center',
+    minWidth:        0,   // flex shrink works correctly with minWidth 0
+  },
+  focalRight: {
     alignItems:     'center',
     justifyContent: 'center',
-    marginTop:      2,
-    // room for the 224px dial centered behind the text stack
-    minHeight:      224,
+    flexShrink:     0,
   },
-  dialBackdrop: {
-    position:   'absolute',
-    alignSelf:  'center',
-    top:        0,
+  nextLabelText: {
+    fontFamily: fonts.arabic,
+    fontSize:   11,
+    color:      'rgba(240,230,211,0.55)',
+    lineHeight: 18,
+    marginBottom: 1,
   },
   prayerName: {
     fontFamily: fonts.arabic,
-    fontSize:   24,
+    fontSize:   17,
     color:      colors.text.arabic,
-    lineHeight: 40,
+    lineHeight: 28,
   },
   bigTime: {
     fontFamily:    fonts.latin,
-    fontSize:      58,
+    fontSize:      34,
     fontWeight:    '800',
     color:         '#FFFFFF',
-    letterSpacing: 1,
-    marginTop:     -2,
+    letterSpacing: 0.5,
+    marginTop:     2,
+    flexShrink:    1,      // won't overflow its flex container
   },
   countdownPill: {
-    marginTop:         10,
-    backgroundColor:   'rgba(5,13,26,0.35)',
+    marginTop:         8,
+    alignSelf:         'flex-start',
+    backgroundColor:   'rgba(5,13,26,0.40)',
     borderWidth:       1,
     borderColor:       'rgba(255,255,255,0.10)',
     borderRadius:      999,
-    paddingHorizontal: 16,
-    paddingVertical:   7,
+    paddingHorizontal: 10,
+    paddingVertical:   4,
   },
   countdownText: {
     fontFamily: fonts.arabic,
-    fontSize:   13,
+    fontSize:   12,
     color:      colors.teal.bright,
-    lineHeight: 20,
+    lineHeight: 18,
   },
 
   hijriRow: {

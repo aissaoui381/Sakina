@@ -40,6 +40,8 @@ interface QiblaDialProps {
   size:      number;
   /** Backdrop mode dims the dial so overlaid text stays readable. */
   backdrop?: boolean;
+  /** Static mode — skips heading subscription (no permission request). Use on home screen. */
+  static?:   boolean;
 }
 
 function Dial({ aligned }: { aligned: boolean }) {
@@ -53,7 +55,7 @@ function Dial({ aligned }: { aligned: boolean }) {
         key={deg}
         x1={C + r1 * Math.sin(rad)} y1={C - r1 * Math.cos(rad)}
         x2={C + r2 * Math.sin(rad)} y2={C - r2 * Math.cos(rad)}
-        stroke={isN ? colors.teal.bright : 'rgba(255,255,255,0.22)'}
+        stroke={isN ? colors.teal.DEFAULT : 'rgba(0,0,0,0.25)'}
         strokeWidth={isN ? 2.5 : 1}
         strokeLinecap="round"
       />
@@ -69,9 +71,9 @@ function Dial({ aligned }: { aligned: boolean }) {
           <Stop offset="1"   stopColor="#081A28" />
         </LinearGradient>
         <RadialGradient id="qd-dial" cx="38%" cy="30%" r="80%">
-          <Stop offset="0"   stopColor="#1C3B54" />
-          <Stop offset="0.6" stopColor="#0E2336" />
-          <Stop offset="1"   stopColor="#071322" />
+          <Stop offset="0"   stopColor="#FFFFFF" />
+          <Stop offset="0.6" stopColor="#F2F5F7" />
+          <Stop offset="1"   stopColor="#DDE4E9" />
         </RadialGradient>
       </Defs>
 
@@ -80,21 +82,21 @@ function Dial({ aligned }: { aligned: boolean }) {
       )}
 
       <Circle cx={C} cy={C} r={C - 3}  fill="url(#qd-bezel)" />
-      <Circle cx={C} cy={C} r={C - 8}  fill="#05101C" />
-      <Circle cx={C} cy={C} r={C - 10} fill="url(#qd-dial)" stroke="rgba(255,255,255,0.08)" strokeWidth={0.75} />
+      <Circle cx={C} cy={C} r={C - 8}  fill="#FFFFFF" />
+      <Circle cx={C} cy={C} r={C - 10} fill="url(#qd-dial)" stroke="rgba(0,0,0,0.06)" strokeWidth={0.75} />
 
       {ticks}
 
       <SvgText
         x={C} y={22}
-        fill={colors.teal.bright}
+        fill={colors.teal.DEFAULT}
         fontSize={9} fontWeight="bold"
         textAnchor="middle" fontFamily="Inter"
       >
         N
       </SvgText>
 
-      <Ellipse cx={C - 6} cy={C - 16} rx={26} ry={13} fill="#FFFFFF" fillOpacity={0.055} />
+      <Ellipse cx={C - 6} cy={C - 16} rx={26} ry={13} fill={colors.teal.bright} fillOpacity={0.06} />
     </Svg>
   );
 }
@@ -127,7 +129,7 @@ function Needle({ aligned }: { aligned: boolean }) {
   );
 }
 
-function QiblaDialBase({ size, backdrop = false }: QiblaDialProps) {
+function QiblaDialBase({ size, backdrop = false, static: isStatic = false }: QiblaDialProps) {
   const onboarding = useAppStore((s) => s.onboarding);
   const [qibla, setQibla]     = useState<number | null>(null);
   const [heading, setHeading] = useState(0);
@@ -139,7 +141,8 @@ function QiblaDialBase({ size, backdrop = false }: QiblaDialProps) {
   }, [onboarding.latitude, onboarding.longitude]);
 
   useEffect(() => {
-    if (Platform.OS === 'web') return;
+    // Static mode: skip heading subscription — no permission prompt, needle stays at Qibla bearing.
+    if (isStatic || Platform.OS === 'web') return;
     let sub: Location.LocationSubscription | null = null;
     let cancelled = false;
     (async () => {
@@ -152,7 +155,7 @@ function QiblaDialBase({ size, backdrop = false }: QiblaDialProps) {
       });
     })();
     return () => { cancelled = true; sub?.remove(); };
-  }, []);
+  }, [isStatic]);
 
   const needle = useSharedValue(0);
   const unwrap = useRef(0);

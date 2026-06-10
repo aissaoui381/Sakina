@@ -93,7 +93,7 @@ export function parseTajweedText(html: string): TajweedSegment[] {
   let match: RegExpExecArray | null;
   while ((match = regex.exec(html)) !== null) {
     if (match[1] !== undefined && match[2] !== undefined) {
-      segments.push({ text: match[2], color: TAJWEED_COLORS[match[1]] });
+      segments.push({ text: match[2], color: TAJWEED_COLORS[match[1]] ?? '#E8D5B7' });
     } else if (match[3]) {
       segments.push({ text: match[3] });
     }

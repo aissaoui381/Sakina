@@ -42,7 +42,7 @@ export function usePrayerTimes(): UsePrayerTimesReturn {
 
   const [today, setToday] = useState<PrayerTimesResult | null>(null);
   const [tomorrow, setTomorrow] = useState<PrayerTimesResult | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Live state — updated every second by the interval
@@ -60,21 +60,25 @@ export function usePrayerTimes(): UsePrayerTimesReturn {
   // ── Calculation ─────────────────────────────────────────────────────────────
 
   const calculate = useCallback(async () => {
-    if (!latitude || !longitude || !calculationMethod || !madhab) return;
+    if (latitude == null || longitude == null) {
+      setLoading(false);
+      return;
+    }
+
+    const methodKey  = (calculationMethod ?? 'ummAlQura') as CalculationMethodKey;
+    const madhabKey  = (madhab ?? 'hanafi') as Madhab;
 
     setLoading(true);
     setError(null);
 
     try {
-      const method = calculationMethod as CalculationMethodKey;
-      const mad    = madhab as Madhab;
-      const now    = new Date();
-      const next   = new Date(now);
+      const now  = new Date();
+      const next = new Date(now);
       next.setDate(now.getDate() + 1);
 
       const [todayTimes, tomorrowTimes] = await Promise.all([
-        calculatePrayerTimes(now,  latitude, longitude, method, mad),
-        calculatePrayerTimes(next, latitude, longitude, method, mad),
+        calculatePrayerTimes(now,  latitude, longitude, methodKey, madhabKey),
+        calculatePrayerTimes(next, latitude, longitude, methodKey, madhabKey),
       ]);
 
       setToday(todayTimes);

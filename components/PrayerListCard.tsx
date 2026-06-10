@@ -124,16 +124,20 @@ function PrayerListCardBase({
 export const PrayerListCard = memo(PrayerListCardBase);
 
 const styles = StyleSheet.create({
-  // Outer shell — overlaps the hero's bottom curve (Z-cascade)
+  // Outer shell — slight negative margin to visually connect with hero
   shell: {
-    marginHorizontal: 16,
-    marginTop:        -30,
+    marginHorizontal: 14,
+    marginTop:        -22,
     backgroundColor:  'rgba(32,178,170,0.07)',
     borderWidth:      1,
     borderColor:      'rgba(255,255,255,0.06)',
-    borderRadius:     28,
-    padding:          6,
-    boxShadow:        '0px 10px 30px rgba(4, 10, 20, 0.45)',
+    borderRadius:     24,
+    padding:          5,
+    shadowColor:      '#040A14',
+    shadowOffset:     { width: 0, height: 8 },
+    shadowOpacity:    0.45,
+    shadowRadius:     16,
+    elevation:        10,
   },
   // Inner core — concentric radius (28 − 6)
   core: {

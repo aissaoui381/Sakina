@@ -26,14 +26,17 @@ function gregorianToHijri(
   gm: number,
   gd: number,
 ): { year: number; month: number; day: number } {
-  // Julian day number
+  // Standard proleptic Gregorian → Julian Day Number (Richards 2013)
+  const a = Math.floor((14 - gm) / 12);
+  const y = gy + 4800 - a;
+  const m = gm + 12 * a - 3;
   const jd =
-    Math.floor((14 - gm) / 12) * (-1) +
-    Math.floor(gy + 4800 - Math.floor((14 - gm) / 12)) * 365 +
-    Math.floor((gy + 4800 - Math.floor((14 - gm) / 12)) / 4) -
-    Math.floor((gy + 4800 - Math.floor((14 - gm) / 12)) / 100) +
-    Math.floor((gy + 4800 - Math.floor((14 - gm) / 12)) / 400) +
-    gd -
+    gd +
+    Math.floor((153 * m + 2) / 5) +
+    365 * y +
+    Math.floor(y / 4) -
+    Math.floor(y / 100) +
+    Math.floor(y / 400) -
     32045;
 
   // Tabular Islamic calendar conversion

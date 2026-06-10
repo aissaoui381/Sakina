@@ -1,6 +1,7 @@
 import {
   CalculationMethod,
   Coordinates,
+  HighLatitudeRule,
   Madhab as AdhanMadhab,
   Prayer,
   PrayerTimes as AdhanPrayerTimes,
@@ -44,7 +45,7 @@ export interface NextPrayerInfo {
 
 // ─── adhan-js helpers ─────────────────────────────────────────────────────────
 
-function buildParams(method: CalculationMethodKey, madhab: Madhab) {
+function buildParams(method: CalculationMethodKey, madhab: Madhab, lat: number) {
   const params = (() => {
     switch (method) {
       case 'muslimWorldLeague': return CalculationMethod.MuslimWorldLeague();
@@ -56,11 +57,23 @@ function buildParams(method: CalculationMethodKey, madhab: Madhab) {
   })();
 
   params.madhab = madhab === 'hanafi' ? AdhanMadhab.Hanafi : AdhanMadhab.Shafi;
+
+  // High-latitude correction: above ~48° (Canada, UK, Scandinavia, northern EU)
+  // Without this, Fajr/Isha angles never reach the sun and adhan returns NaN.
+  if (Math.abs(lat) >= 48) {
+    params.highLatitudeRule = HighLatitudeRule.MiddleOfNight;
+  }
+
   return params;
 }
 
+// Use LOCAL calendar date — never toISOString() which is UTC and shifts the date
+// for UTC+ users near midnight (Algeria 11 PM = next UTC day).
 function toDateStr(date: Date): string {
-  return date.toISOString().split('T')[0];
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 // ─── Cache ────────────────────────────────────────────────────────────────────
@@ -83,8 +96,8 @@ function cacheKey(
   madhab: Madhab,
   dateStr: string,
 ): string {
-  // 3 decimal places ≈ 110 m, plenty for prayer accuracy
-  return `pt_${lat.toFixed(3)}_${lng.toFixed(3)}_${method}_${madhab}_${dateStr}`;
+  // v2: local-date fix + high-latitude rule — busts old UTC-keyed cache entries
+  return `pt2_${lat.toFixed(3)}_${lng.toFixed(3)}_${method}_${madhab}_${dateStr}`;
 }
 
 function deserialise(s: Serialised): PrayerTimesResult {
@@ -123,7 +136,7 @@ export async function calculatePrayerTimes(
   if (cached) return deserialise(cached);
 
   const coords = new Coordinates(lat, lng);
-  const params = buildParams(method, madhab);
+  const params = buildParams(method, madhab, lat);
 
   // adhan works with plain JS Date — pass midnight of the requested day
   const adhanDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());

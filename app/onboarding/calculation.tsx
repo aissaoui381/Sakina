@@ -28,7 +28,8 @@ export default function CalculationScreen() {
   const [madhab, setMadhab] = useState<Madhab>('hanafi');
 
   function getMethodLabel(key: CalculationMethodKey): string {
-    const m = PRAYER_METHODS.find((p) => p.key === key)!;
+    const m = PRAYER_METHODS.find((p) => p.key === key);
+    if (!m) return key;
     if (language === 'fr') return m.nameFr;
     if (language === 'ar' || language === 'ar-DZ' || language === 'ar-MA') return m.nameAr;
     return m.nameEn;
@@ -64,7 +65,7 @@ export default function CalculationScreen() {
         </Text>
         <Text className="text-text-secondary text-sm mb-8">
           {country === 'DZ' || country === 'MA'
-            ? '← Umm al-Qura مُوصى بها للجزائر والمغرب'
+            ? 'رابطة العالم الإسلامي مُوصى بها للجزائر والمغرب ✓'
             : 'Choose the method used in your region'}
         </Text>
 

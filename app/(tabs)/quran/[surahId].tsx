@@ -60,6 +60,17 @@ export default function ReaderScreen() {
     }
   }, [verses, initialAyah]);
 
+  // ── Auto-scroll to active verse during audio playback ────────────────────
+
+  useEffect(() => {
+    const ayah = audio.audioState.currentAyah;
+    if (!ayah || !verses.length) return;
+    const idx = ayah - 1;
+    if (idx >= 0 && idx < verses.length) {
+      listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.3 });
+    }
+  }, [audio.audioState.currentAyah, verses.length]);
+
   // ── Progress tracking ─────────────────────────────────────────────────────
 
   const handleViewableItemsChanged = useCallback(
@@ -104,8 +115,8 @@ export default function ReaderScreen() {
 
   const handlePlayFrom = useCallback((verse: Verse) => {
     setActionSheetOpen(false);
-    void audio.playAyah(surahId, verse.verse_number);
-  }, [audio, surahId]);
+    void audio.playAyah(surahId, verse.verse_number, verses.length);
+  }, [audio, surahId, verses.length]);
 
   const handleBookmark = useCallback((verse: Verse) => {
     if (!chapter) return;
@@ -356,7 +367,7 @@ function AudioPlayer({
         <Pressable
           onPress={() => {
             if (audioState.isLoading) return;
-            if (!isActive) { void playAyah(surahId, 1); return; }
+            if (!isActive) { void playAyah(surahId, 1, totalAyahs); return; }
             audioState.isPlaying ? void pause() : void resume();
           }}
           style={styles.playBtn}
