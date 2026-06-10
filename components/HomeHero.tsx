@@ -14,6 +14,7 @@ import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-nativ
 
 import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
+import { QiblaDial } from '@/components/QiblaDial';
 
 interface HomeHeroProps {
   insetTop:    number;
@@ -94,8 +95,19 @@ function HomeHeroBase({
       {/* ── Greeting ── */}
       <Text style={styles.greeting}>{greeting}</Text>
 
-      {/* ── Focal block: prayer name + BIG time + countdown pill ── */}
-      <View style={styles.focal}>
+      {/* ── Focal block: live 3D Qibla dial BEHIND the prayer name + time + countdown ── */}
+      <Pressable
+        onPress={() => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          router.push('/(tabs)/qibla' as never);
+        }}
+        style={({ pressed }) => [styles.focal, pressed && { opacity: 0.92 }]}
+      >
+        {/* Watch-face backdrop — the bosla, dimmed so the timer stays readable */}
+        <View style={styles.dialBackdrop} pointerEvents="none">
+          <QiblaDial size={224} backdrop />
+        </View>
+
         <Text style={styles.prayerName} allowFontScaling={false}>
           {loading ? '—' : prayerName}
         </Text>
@@ -108,7 +120,7 @@ function HomeHeroBase({
             {nextLabel} {inLabel} {loading ? '--:--' : countdown}
           </Text>
         </View>
-      </View>
+      </Pressable>
 
       {/* ── Hijri date row (taps to calendar) ── */}
       <Pressable
@@ -184,7 +196,18 @@ const styles = StyleSheet.create({
     marginTop:  14,
   },
 
-  focal: { alignItems: 'center', marginTop: 2 },
+  focal: {
+    alignItems:     'center',
+    justifyContent: 'center',
+    marginTop:      2,
+    // room for the 224px dial centered behind the text stack
+    minHeight:      224,
+  },
+  dialBackdrop: {
+    position:   'absolute',
+    alignSelf:  'center',
+    top:        0,
+  },
   prayerName: {
     fontFamily: fonts.arabic,
     fontSize:   24,

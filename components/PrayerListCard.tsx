@@ -124,10 +124,10 @@ function PrayerListCardBase({
 export const PrayerListCard = memo(PrayerListCardBase);
 
 const styles = StyleSheet.create({
-  // Outer shell — the mini Qibla card above handles the hero overlap
+  // Outer shell — overlaps the hero's bottom curve (Z-cascade)
   shell: {
     marginHorizontal: 16,
-    marginTop:        12,
+    marginTop:        -30,
     backgroundColor:  'rgba(32,178,170,0.07)',
     borderWidth:      1,
     borderColor:      'rgba(255,255,255,0.06)',

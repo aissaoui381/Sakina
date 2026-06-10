@@ -32,7 +32,6 @@ import type { PrayerName } from '@/lib/prayerTimes';
 import { HomeHero } from '@/components/HomeHero';
 import { PrayerListCard } from '@/components/PrayerListCard';
 import { FeatureGrid, type FeatureItem } from '@/components/FeatureGrid';
-import { MiniQiblaCard } from '@/components/MiniQiblaCard';
 import { NextEventCard } from '@/components/NextEventCard';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -174,17 +173,8 @@ export default function HomeScreen() {
           loading={loading}
         />
 
-        {/* 3D bosla sits right under the name + hour, overlapping the hero */}
-        <Reanimated.View entering={FadeInDown.delay(60).duration(450).springify().damping(18)}>
-          <MiniQiblaCard
-            label={t('nav.qibla')}
-            hint={t('qibla.directionHint')}
-            alignedText={t('qibla.aligned')}
-          />
-        </Reanimated.View>
-
         {today && (
-          <Reanimated.View entering={FadeInDown.delay(140).duration(450).springify().damping(18)}>
+          <Reanimated.View entering={FadeInDown.delay(60).duration(450).springify().damping(18)}>
             <PrayerListCard
               today={today}
               currentPrayer={currentPrayer}
