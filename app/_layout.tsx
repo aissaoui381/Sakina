@@ -7,6 +7,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
+import { Platform, View } from 'react-native';
 import { I18nextProvider } from 'react-i18next';
 
 import i18n from '@/lib/i18n';
@@ -112,23 +113,42 @@ function AthanProvider() {
   }, []);
 
   return (
-    <>
-      <Stack
-        screenOptions={{
-          headerShown:  false,
-          contentStyle: { backgroundColor: colors.bg.primary },
-          animation:    'fade',
+    // On web the app renders inside a centered phone-width frame (430px max) so
+    // the layout keeps its intended proportions in a desktop browser. On native
+    // this wrapper is a no-op (full width).
+    <View style={{ flex: 1, backgroundColor: '#03070D', alignItems: 'center' }}>
+      <View
+        style={{
+          flex: 1,
+          width: '100%',
+          backgroundColor: colors.bg.primary,
+          ...(Platform.OS === 'web'
+            ? {
+                maxWidth: 430,
+                borderLeftWidth: 1,
+                borderRightWidth: 1,
+                borderColor: 'rgba(32,178,170,0.10)',
+              }
+            : null),
         }}
       >
-        <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="sign-in" options={{ animation: 'slide_from_bottom' }} />
-      </Stack>
+        <Stack
+          screenOptions={{
+            headerShown:  false,
+            contentStyle: { backgroundColor: colors.bg.primary },
+            animation:    'fade',
+          }}
+        >
+          <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="sign-in" options={{ animation: 'slide_from_bottom' }} />
+        </Stack>
 
-      {athanState.isVisible && athanState.prayer && (
-        <AthanOverlay prayer={athanState.prayer} onDismiss={dismissAthan} />
-      )}
+        {athanState.isVisible && athanState.prayer && (
+          <AthanOverlay prayer={athanState.prayer} onDismiss={dismissAthan} />
+        )}
 
-      <OfflineBanner isOnline={isOnline} />
-    </>
+        <OfflineBanner isOnline={isOnline} />
+      </View>
+    </View>
   );
 }

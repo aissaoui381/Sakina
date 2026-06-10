@@ -15,8 +15,6 @@ import Reanimated, {
   FadeInDown,
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
-  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
@@ -31,7 +29,9 @@ import { getHijriDate } from '@/lib/hijriDate';
 import { usePrayerTimes } from '@/hooks/usePrayerTimes';
 import { useAppStore } from '@/stores/useAppStore';
 import type { PrayerName } from '@/lib/prayerTimes';
-import { PrayerHeroCard } from '@/components/PrayerHeroCard';
+import { HomeHero } from '@/components/HomeHero';
+import { PrayerListCard } from '@/components/PrayerListCard';
+import { FeatureGrid, type FeatureItem } from '@/components/FeatureGrid';
 import { MiniQiblaCard } from '@/components/MiniQiblaCard';
 import { NextEventCard } from '@/components/NextEventCard';
 
@@ -113,32 +113,17 @@ export default function HomeScreen() {
   }, []);
 
 
-  // ── Progress through current prayer period (0..1) for the hero ring ─────────
-  const [progress, setProgress] = useState(0);
-
-  useEffect(() => {
-    if (!today || !nextPrayer) return;
-
-    const now    = new Date();
-    const allPrayers: { name: PrayerName; time: Date }[] = [
-      { name: 'fajr',    time: today.fajr },
-      { name: 'dhuhr',   time: today.dhuhr },
-      { name: 'asr',     time: today.asr },
-      { name: 'maghrib', time: today.maghrib },
-      { name: 'isha',    time: today.isha },
-    ];
-
-    const currentIdx = allPrayers.findIndex((p) => p.name === currentPrayer);
-    const start = currentIdx >= 0 ? allPrayers[currentIdx].time : allPrayers[0].time;
-    const end   = nextPrayer.time;
-
-    const total   = end.getTime() - start.getTime();
-    const elapsed = now.getTime() - start.getTime();
-    const ratio   = total > 0 ? Math.min(Math.max(elapsed / total, 0), 1) : 0;
-
-    setProgress(ratio);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nextPrayer?.name, currentPrayer, countdown]);
+  // ── Feature grid items (translated) ─────────────────────────────────────────
+  const gridItems = useMemo<FeatureItem[]>(() => [
+    { key: 'quran',    label: t('nav.quran'),       emoji: '📖', route: '/(tabs)/quran' },
+    { key: 'adhkar',   label: t('nav.adhkar'),      emoji: '🤲', route: '/(tabs)/adhkar' },
+    { key: 'tasbih',   label: t('home.tasbih'),     emoji: '📿', route: '/(tabs)/adhkar/tasbih' },
+    { key: 'qibla',    label: t('nav.qibla'),       emoji: '🧭', route: '/(tabs)/qibla' },
+    { key: 'tracker',  label: t('nav.tracker'),     emoji: '📊', route: '/(tabs)/tracker' },
+    { key: 'calendar', label: t('home.calendar'),   emoji: '🗓️', route: '/(tabs)/more/calendar' },
+    { key: 'zakat',    label: t('home.zakat'),      emoji: '💰', route: '/(tabs)/more/zakat' },
+    { key: 'settings', label: t('common.settings'), emoji: '⚙️', route: '/(tabs)/more/settings' },
+  ], [t]);
 
   // ── Gregorian date string ───────────────────────────────────────────────────
   const gregFormatted = useMemo(() => {
@@ -173,31 +158,25 @@ export default function HomeScreen() {
           />
         }
       >
-        <TopBar
+        <HomeHero
+          insetTop={insets.top}
           greeting={greeting}
           city={city}
-          hijriFormatted={isFr ? hijri.formattedFr : hijri.formatted}
-          gregFormatted={gregFormatted}
-          insetTop={insets.top}
+          hijriText={isFr ? hijri.formattedFr : hijri.formatted}
+          gregText={gregFormatted}
+          prayerName={nextPrayer ? t(`prayer.${nextPrayer.name}`) : '—'}
+          bigTime={nextPrayer ? formatTime(nextPrayer.time) : '--:--'}
+          nextLabel={t('home.nextPrayer')}
+          inLabel={t('home.in')}
+          countdown={countdown}
+          athanOn={athanOn}
+          onToggleAthan={() => setAthanOn((v) => !v)}
+          loading={loading}
         />
 
-        <Reanimated.View entering={FadeInDown.duration(450).springify().damping(18)}>
-          <PrayerHeroCard
-            prayerName={nextPrayer ? t(`prayer.${nextPrayer.name}`) : '—'}
-            nextLabel={t('home.nextPrayer')}
-            countdown={countdown}
-            timeLabel={nextPrayer ? formatTime(nextPrayer.time) : '--:--'}
-            progress={progress}
-            athanOn={athanOn}
-            athanLabel={athanOn ? t('home.athanOn') : t('home.athanOff')}
-            onToggleAthan={() => setAthanOn((v) => !v)}
-            loading={loading}
-          />
-        </Reanimated.View>
-
         {today && (
-          <Reanimated.View entering={FadeInDown.delay(80).duration(450).springify().damping(18)}>
-            <PrayerTimesRow
+          <Reanimated.View entering={FadeInDown.delay(60).duration(450).springify().damping(18)}>
+            <PrayerListCard
               today={today}
               currentPrayer={currentPrayer}
               logs={logs}
@@ -207,16 +186,16 @@ export default function HomeScreen() {
           </Reanimated.View>
         )}
 
-        <Reanimated.View entering={FadeInDown.delay(150).duration(450).springify().damping(18)}>
+        <Reanimated.View entering={FadeInDown.delay(140).duration(450).springify().damping(18)}>
+          <FeatureGrid items={gridItems} />
+        </Reanimated.View>
+
+        <Reanimated.View entering={FadeInDown.delay(220).duration(450).springify().damping(18)}>
           <MiniQiblaCard
             label={t('nav.qibla')}
             hint={t('qibla.directionHint')}
             alignedText={t('qibla.aligned')}
           />
-        </Reanimated.View>
-
-        <Reanimated.View entering={FadeInDown.delay(220).duration(450).springify().damping(18)}>
-          <QuickActionsRow />
         </Reanimated.View>
 
         <Reanimated.View entering={FadeInDown.delay(290).duration(450).springify().damping(18)}>
@@ -252,273 +231,6 @@ export default function HomeScreen() {
         />
       )}
     </View>
-  );
-}
-
-// ─── Top Bar ──────────────────────────────────────────────────────────────────
-
-function TopBar({
-  greeting,
-  city,
-  hijriFormatted,
-  gregFormatted,
-  insetTop,
-}: {
-  greeting: string;
-  city: string;
-  hijriFormatted: string;
-  gregFormatted: string;
-  insetTop: number;
-}) {
-  return (
-    <View
-      style={{
-        paddingTop: insetTop + 12,
-        paddingHorizontal: 20,
-        paddingBottom: 12,
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        justifyContent: 'space-between',
-      }}
-    >
-      <View style={{ flex: 1 }}>
-        {/* Time-aware greeting */}
-        <Text
-          style={{
-            fontFamily: fonts.arabic,
-            fontSize: 14,
-            color: colors.text.secondary,
-            lineHeight: 24,
-          }}
-        >
-          {greeting}
-        </Text>
-        {/* Location pin + city */}
-        <Text
-          style={{
-            fontFamily: fonts.arabic,
-            fontSize: 22,
-            color: colors.text.arabic,
-            lineHeight: 32,
-          }}
-        >
-          📍 {city}
-        </Text>
-        <Text
-          style={{
-            fontFamily: fonts.arabic,
-            fontSize: 13,
-            color: colors.teal.bright,
-            lineHeight: 22,
-            marginTop: 1,
-          }}
-        >
-          {hijriFormatted}
-        </Text>
-        <Text
-          style={{
-            fontFamily: fonts.latin,
-            fontSize: 12,
-            color: colors.text.secondary,
-            marginTop: 1,
-          }}
-        >
-          {gregFormatted}
-        </Text>
-      </View>
-
-      <Pressable
-        onPress={() => router.push('/settings' as never)}
-        hitSlop={12}
-        style={({ pressed }) => ({
-          paddingTop: 4,
-          opacity: pressed ? 0.7 : 1,
-          transform: [{ scale: pressed ? 0.93 : 1 }],
-        })}
-      >
-        {/* Styled settings icon — no emoji in app chrome */}
-        <View
-          style={{
-            width: 34, height: 34, borderRadius: 10,
-            backgroundColor: colors.bg.card,
-            borderWidth: 1, borderColor: colors.border,
-            alignItems: 'center', justifyContent: 'center',
-          }}
-        >
-          <Text style={{ fontSize: 16, color: colors.text.secondary }}>⚙</Text>
-        </View>
-      </Pressable>
-    </View>
-  );
-}
-
-// ─── Prayer Times Row ─────────────────────────────────────────────────────────
-
-function PrayerTimesRow({
-  today,
-  currentPrayer,
-  logs,
-  formatTime,
-  onLogPress,
-}: {
-  today: import('@/lib/prayerTimes').PrayerTimesResult;
-  currentPrayer: PrayerName | null;
-  logs: PrayerLogs;
-  formatTime: (d: Date) => string;
-  onLogPress: (p: PrayerName) => void;
-}) {
-  return (
-    <View
-      style={{
-        marginHorizontal: 16,
-        marginTop: 12,
-        borderRadius: 18,
-        backgroundColor: colors.bg.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-        flexDirection: 'row',
-        paddingVertical: 10,
-        paddingHorizontal: 6,
-      }}
-    >
-      {PRAYERS_DISPLAY.map((prayer) => (
-        <PrayerTimeCell
-          key={prayer}
-          prayer={prayer}
-          time={formatTime(today[prayer])}
-          isCurrent={currentPrayer === prayer}
-          status={logs[prayer]}
-          onPress={() => onLogPress(prayer)}
-        />
-      ))}
-    </View>
-  );
-}
-
-const PRAYER_ICON: Record<PrayerName, string> = {
-  fajr:    '🌄',
-  sunrise: '🌅',
-  dhuhr:   '☀️',
-  asr:     '⛅',
-  maghrib: '🌇',
-  isha:    '🌙',
-};
-
-function PrayerTimeCell({
-  prayer,
-  time,
-  isCurrent,
-  status,
-  onPress,
-}: {
-  prayer: PrayerName;
-  time: string;
-  isCurrent: boolean;
-  status: LogStatus;
-  onPress: () => void;
-}) {
-  const { t } = useTranslation();
-
-  // Breathing pulse on the current prayer — draws the eye to "now"
-  const pulse = useSharedValue(0);
-  useEffect(() => {
-    if (isCurrent) {
-      pulse.value = withRepeat(
-        withSequence(
-          withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.quad) }),
-          withTiming(0, { duration: 1100, easing: Easing.inOut(Easing.quad) }),
-        ),
-        -1,
-        false,
-      );
-    } else {
-      pulse.value = 0;
-    }
-  }, [isCurrent, pulse]);
-
-  const pulseStyle = useAnimatedStyle(() => ({
-    opacity: 0.35 + pulse.value * 0.45,
-  }));
-
-  const dotColor =
-    status === 'on_time'      ? colors.prayer.onTime
-    : status === 'late'       ? colors.prayer.late
-    : status === 'congregation' ? colors.teal.bright
-    : isCurrent               ? colors.prayer.current
-    : colors.prayer.future;
-
-  return (
-    <Pressable
-      onPress={() => {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        onPress();
-      }}
-      style={({ pressed }) => ({
-        flex: 1,
-        alignItems: 'center',
-        paddingVertical: 8,
-        marginHorizontal: 2,
-        borderRadius: 14,
-        // Current prayer glows teal
-        backgroundColor: isCurrent ? `${colors.teal.DEFAULT}40` : 'transparent',
-        borderWidth: 1,
-        borderColor: isCurrent ? `${colors.teal.bright}55` : 'transparent',
-        transform: [{ scale: pressed ? 0.93 : 1 }],
-        opacity: pressed ? 0.75 : 1,
-      })}
-    >
-      {/* Pulsing glow border for the current prayer */}
-      {isCurrent && (
-        <Reanimated.View
-          pointerEvents="none"
-          style={[
-            {
-              position: 'absolute',
-              top: 0, left: 0, right: 0, bottom: 0,
-              borderRadius: 14,
-              borderWidth: 1.5,
-              borderColor: colors.teal.bright,
-            },
-            pulseStyle,
-          ]}
-        />
-      )}
-
-      {/* Per-prayer icon */}
-      <Text style={{ fontSize: 16, marginBottom: 3 }}>{PRAYER_ICON[prayer]}</Text>
-
-      <Text
-        style={{
-          fontFamily: fonts.arabic,
-          fontSize: 12,
-          color: isCurrent ? colors.teal.bright : colors.text.secondary,
-          lineHeight: 20,
-          marginBottom: 2,
-        }}
-      >
-        {t(`prayer.${prayer}`)}
-      </Text>
-      <Text
-        style={{
-          fontFamily: fonts.latin,
-          fontSize: 13,
-          color: isCurrent ? colors.text.primary : colors.text.secondary,
-          fontWeight: isCurrent ? '700' : '400',
-        }}
-      >
-        {time}
-      </Text>
-      {/* Status dot */}
-      <View
-        style={{
-          width: 6,
-          height: 6,
-          borderRadius: 3,
-          backgroundColor: dotColor,
-          marginTop: 6,
-        }}
-      />
-    </Pressable>
   );
 }
 
@@ -663,62 +375,6 @@ function LogModal({
   );
 }
 
-// ─── Quick Actions Row ────────────────────────────────────────────────────────
-
-const QUICK_ACTIONS = [
-  { labelAr: 'القرآن',   emoji: '📖', route: '/(tabs)/quran'  },
-  { labelAr: 'القبلة',   emoji: '🧭', route: '/(tabs)/qibla'  },
-  { labelAr: 'التسبيح',  emoji: '📿', route: '/(tabs)/adhkar' },
-  { labelAr: 'الأدعية',  emoji: '🤲', route: '/(tabs)/adhkar' },
-] as const;
-
-function QuickActionsRow() {
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        paddingHorizontal: 16,
-        marginTop: 12,
-        gap: 10,
-      }}
-    >
-      {QUICK_ACTIONS.map(({ labelAr, emoji, route }) => (
-        <Pressable
-          key={labelAr}
-          onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            router.push(route as never);
-          }}
-          style={({ pressed }) => ({
-            flex: 1,
-            backgroundColor: pressed ? colors.bg.cardHover : colors.bg.card,
-            borderRadius: 14,
-            borderWidth: 1,
-            borderColor: pressed ? colors.teal.DEFAULT : colors.border,
-            alignItems: 'center',
-            paddingVertical: 14,
-            gap: 6,
-            // Emil: every interactive element needs a pressed state
-            transform: [{ scale: pressed ? 0.96 : 1 }],
-          })}
-        >
-          <Text style={{ fontSize: 22 }}>{emoji}</Text>
-          <Text
-            style={{
-              fontFamily: fonts.arabic,
-              fontSize: 12,
-              color: colors.text.secondary,
-              lineHeight: 20,
-            }}
-          >
-            {labelAr}
-          </Text>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
 // ─── Verse of the Day Card ────────────────────────────────────────────────────
 
 function VerseOfTheDayCard({
@@ -832,6 +488,7 @@ function DailyProgressCard({
   loggedCount: number;
   onPress: () => void;
 }) {
+  const { t } = useTranslation();
   const shimmerAnim = useSharedValue(0);
 
   useEffect(() => {
@@ -869,7 +526,7 @@ function DailyProgressCard({
               lineHeight: 26,
             }}
           >
-            {`صلّيت ${loggedCount} من 5`}
+            {t('home.prayedToday', { count: loggedCount })}
           </Text>
           <View
             style={{
@@ -903,7 +560,7 @@ function DailyProgressCard({
               lineHeight: 20,
             }}
           >
-            السجل
+            {t('nav.tracker')}
           </Text>
         </View>
       </Pressable>

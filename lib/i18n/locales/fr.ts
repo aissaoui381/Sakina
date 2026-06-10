@@ -31,6 +31,9 @@ export const fr = {
     remaining:         'Dans',
     days:              'jours',
     today:             "Aujourd'hui ! 🎉",
+    tasbih:            'Tasbih',
+    calendar:          'Calendrier',
+    zakat:             'Zakat',
   },
   tracker: {
     streak:       '{{count}} jours consécutifs 🔥',

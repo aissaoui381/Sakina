@@ -31,6 +31,9 @@ export const ar = {
     remaining:         'باقي',
     days:              'يوم',
     today:             'اليوم! 🎉',
+    tasbih:            'التسبيح',
+    calendar:          'التقويم',
+    zakat:             'الزكاة',
   },
   tracker: {
     streak:       '{{count}} أيام متتالية 🔥',
