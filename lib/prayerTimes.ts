@@ -61,7 +61,7 @@ function buildParams(method: CalculationMethodKey, madhab: Madhab, lat: number) 
   // High-latitude correction: above ~48° (Canada, UK, Scandinavia, northern EU)
   // Without this, Fajr/Isha angles never reach the sun and adhan returns NaN.
   if (Math.abs(lat) >= 48) {
-    params.highLatitudeRule = HighLatitudeRule.MiddleOfNight;
+    params.highLatitudeRule = HighLatitudeRule.MiddleOfTheNight;
   }
 
   return params;

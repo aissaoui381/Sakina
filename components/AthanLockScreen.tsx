@@ -23,7 +23,10 @@ import type { PrayerName } from '@/lib/prayerTimes';
 // ─── Shared constants ──────────────────────────────────────────────────────────
 
 export const ATHAN_CATEGORY_ID = 'athan' as const;
-export const ATHAN_CHANNEL_ID  = 'athan' as const;
+// v2: Android notification channels are immutable after creation — the old
+// 'athan' channel was frozen with makkah.mp3. A new ID creates a fresh
+// channel that picks up the bundled .m4a sound without reinstalling the app.
+export const ATHAN_CHANNEL_ID  = 'athan_v2' as const;
 
 export const ATHAN_ACTION_DISMISS = 'DISMISS' as const;
 export const ATHAN_ACTION_SNOOZE  = 'SNOOZE_5' as const;

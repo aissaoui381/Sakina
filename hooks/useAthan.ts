@@ -136,11 +136,16 @@ export function useAthan(): UseAthanReturn {
     setPermissionGranted(granted);
     if (!granted) return false;
 
-    await setupNotificationChannels();
-    await Notifications.setNotificationCategoryAsync(ATHAN_CATEGORY_ID, [
-      { identifier: 'DISMISS', buttonTitle: 'تم ✓', options: { isDestructive: false, isAuthenticationRequired: false } },
-      { identifier: 'SNOOZE_5', buttonTitle: 'تذكيرني ⏰', options: { isDestructive: false, isAuthenticationRequired: false } },
-    ]);
+    try {
+      await setupNotificationChannels();
+      await Notifications.setNotificationCategoryAsync(ATHAN_CATEGORY_ID, [
+        { identifier: 'DISMISS', buttonTitle: 'تم ✓', options: { isDestructive: false, isAuthenticationRequired: false } },
+        { identifier: 'SNOOZE_5', buttonTitle: 'تذكيرني ⏰', options: { isDestructive: false, isAuthenticationRequired: false } },
+      ]);
+    } catch (e) {
+      // Channel/category setup must never crash startup with an unhandled rejection
+      console.warn('[Athan] notification setup failed', e);
+    }
 
     return true;
   }, []);
@@ -245,7 +250,7 @@ export function useAthan(): UseAthanReturn {
           content: {
             title: PRAYER_LABELS[prayer],
             body: `🔔 ${formatTime(snoozeTime)} — تذكير`,
-            sound: `${soundId}.mp3`,
+            sound: `${soundId}.m4a`,
             data: { ...data, type: 'athan' } as unknown as Record<string, unknown>,
             categoryIdentifier: ATHAN_CATEGORY_ID,
           },

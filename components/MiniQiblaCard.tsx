@@ -163,13 +163,18 @@ function MiniQiblaCardBase({ label, hint, alignedText }: MiniQiblaCardProps) {
     let sub: Location.LocationSubscription | null = null;
     let cancelled = false;
     (async () => {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted' || cancelled) return;
-      sub = await Location.watchHeadingAsync((h) => {
-        if (cancelled) return;
-        const raw = (h.trueHeading != null && h.trueHeading >= 0) ? h.trueHeading : h.magHeading;
-        setHeading(((raw % 360) + 360) % 360);
-      });
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== 'granted' || cancelled) return;
+        sub = await Location.watchHeadingAsync((h) => {
+          if (cancelled) return;
+          const raw = (h.trueHeading != null && h.trueHeading >= 0) ? h.trueHeading : h.magHeading;
+          setHeading(((raw % 360) + 360) % 360);
+        });
+      } catch (e) {
+        // Sensor/native failure — card stays static instead of crashing
+        if (!cancelled) console.warn('[MiniQibla] heading unavailable', e);
+      }
     })();
     return () => { cancelled = true; sub?.remove(); };
   }, []);

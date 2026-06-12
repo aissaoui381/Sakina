@@ -29,8 +29,8 @@ export interface Verse {
   verse_key: string;        // "1:1"
   juz_number: number;
   page_number: number;
-  text_uthmani: string;     // Arabic Uthmani script
-  text_tajweed?: string;    // HTML-tagged tajweed text
+  text_uthmani: string;             // Arabic Uthmani script
+  text_uthmani_tajweed?: string;    // HTML-tagged tajweed text (API field name)
   translations: Translation[];
 }
 
@@ -61,35 +61,41 @@ export function getTranslationId(language: string): number {
 
 // ─── Tajweed color map ────────────────────────────────────────────────────────
 
+// Class names exactly as quran.com emits them (verified against the live API)
 const TAJWEED_COLORS: Record<string, string> = {
   // Madd (elongation) — blue family
-  madda_normal:                  '#537FFF',
-  madda_permissible:             '#4DD0E1',
-  madda_necessary:               '#00BCD4',
-  madda_obligatory:              '#00BCD4',
-  madd_6:                        '#537FFF',
-  // Ghunna / Idgham — green family
-  ghunna:                        '#76B947',
-  idgham_ghunnah:                '#76B947',
-  idgham_mutaqaribain:           '#76B947',
-  idgham_mutajanisain:           '#76B947',
-  idgham_without_ghunnah:        '#3CB371',
+  madda_normal:           '#537FFF',
+  madda_permissible:      '#4DD0E1',
+  madda_necessary:        '#00BCD4',
+  madda_obligatory:       '#00BCD4',
+  // Ghunnah / Idgham — green family
+  ghunnah:                '#76B947',
+  idgham_ghunnah:         '#76B947',
+  idgham_shafawi:         '#76B947',
+  idgham_mutajanisayn:    '#76B947',
+  idgham_mutaqaribayn:    '#76B947',
+  idgham_wo_ghunnah:      '#3CB371',
   // Ikhfa — amber
-  ikhfa:                         '#F9C24F',
-  ikhfa_shafawi:                 '#F9C24F',
+  ikhafa:                 '#F9C24F',
+  ikhafa_shafawi:         '#F9C24F',
   // Iqlab — coral
-  iqlab:                         '#FF7F50',
-  // Qalqala — orange
-  qalqala:                       '#DD7631',
-  // Silent / lam shamsiyya — subdued
-  ham_wasl:                      '#999999',
-  lam_shamsiyya:                 '#999999',
-  silent:                        '#999999',
+  iqlab:                  '#FF7F50',
+  // Qalqalah — orange
+  qalaqah:                '#DD7631',
+  // Silent / hamzat wasl / lam shamsiyah — subdued
+  ham_wasl:               '#999999',
+  laam_shamsiyah:         '#999999',
+  slnt:                   '#999999',
+  silent:                 '#999999',
 };
 
 export function parseTajweedText(html: string): TajweedSegment[] {
   const segments: TajweedSegment[] = [];
-  const regex = /<tajweed class="([^"]+)">([^<]*)<\/tajweed>|([^<]+)/g;
+  // The API emits UNQUOTED class attributes — <tajweed class=ham_wasl>…</tajweed> —
+  // and a trailing <span class=end>١</span> verse-number marker, which we strip
+  // (the verse number is rendered separately by the UI).
+  const regex =
+    /<tajweed class="?([^">]+)"?>([^<]*)<\/tajweed>|<span[^>]*>[^<]*<\/span>|([^<]+)/g;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(html)) !== null) {
     if (match[1] !== undefined && match[2] !== undefined) {
@@ -143,9 +149,10 @@ export async function fetchVerses(
   translationId: number,
   tajweed = false,
 ): Promise<Verse[]> {
-  const fields = tajweed ? 'text_uthmani,text_tajweed' : 'text_uthmani';
+  const fields = tajweed ? 'text_uthmani,text_uthmani_tajweed' : 'text_uthmani';
   const url = `${BASE}/verses/by_chapter/${surahId}?translations=${translationId}&fields=${fields}&per_page=300&language=ar`;
-  const key = `quran_ch${surahId}_tr${translationId}${tajweed ? '_tj' : ''}_v1`;
+  // _tj_v2: busts stale tajweed caches saved when the field name was wrong
+  const key = `quran_ch${surahId}_tr${translationId}${tajweed ? '_tj_v2' : '_v1'}`;
 
   const data = await fetchCached<{ verses: Verse[] }>(url, key);
   return data.verses;

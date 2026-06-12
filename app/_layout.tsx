@@ -1,5 +1,3 @@
-import '../global.css';
-
 import { ClerkProvider, useAuth } from '@clerk/clerk-expo';
 import { ConvexReactClient, useConvexAuth, useMutation } from 'convex/react';
 import { ConvexProviderWithClerk } from 'convex/react-clerk';

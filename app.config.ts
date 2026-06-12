@@ -51,7 +51,20 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         },
       },
     ],
-    'expo-notifications',
+    [
+      'expo-notifications',
+      {
+        // Accent color for the notification small-icon tint on Android
+        color: '#20B2AA',
+        // Bundles the athan sounds into android/app/src/main/res/raw so
+        // notification `sound: "<name>.m4a"` resolves in dev/prod builds.
+        sounds: [
+          './assets/sounds/makkah.m4a',
+          './assets/sounds/madinah.m4a',
+          './assets/sounds/fajr_special.m4a',
+        ],
+      },
+    ],
     [
       'expo-location',
       {

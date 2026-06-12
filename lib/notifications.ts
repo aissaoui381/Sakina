@@ -5,6 +5,7 @@
  * It is idempotent — skips re-scheduling unless force=true or the date changed.
  */
 
+import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
@@ -43,10 +44,19 @@ export interface ReminderNotificationSettings {
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
+// Expo Go cannot play custom notification sounds (they're bundled at build
+// time). Fall back to the system default there to avoid "sound not found".
+const IS_EXPO_GO = Constants.appOwnership === 'expo';
+
+// .m4a matches the bundled AAC assets registered with the expo-notifications
+// config plugin (android res/raw). Only bundled reciters have a raw resource.
+function athanSound(soundId: string): string {
+  return IS_EXPO_GO ? 'default' : `${soundId}.m4a`;
+}
+
 const SCHEDULE_CACHE_KEY = 'notifications_last_scheduled';
 const REMINDER_CHANNEL_ID = 'reminders';
 const ADHKAR_CHANNEL_ID   = 'adhkar';
-const REMINDER_CATEGORY_ID = 'reminder';
 
 const PRAYERS_5: PrayerName[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
@@ -68,7 +78,7 @@ export async function setupNotificationChannels(): Promise<void> {
     Notifications.setNotificationChannelAsync(ATHAN_CHANNEL_ID, {
       name: 'أوقات الصلاة',
       importance: Notifications.AndroidImportance.MAX,
-      sound: 'makkah.mp3',
+      sound: athanSound('makkah'),
       vibrationPattern: [0, 400, 200, 400],
       enableVibrate: true,
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
@@ -103,8 +113,14 @@ export async function scheduleAllNotifications(
   const lastDate = await cacheGet<string>(SCHEDULE_CACHE_KEY);
   if (!force && lastDate === today) return;
 
-  await Notifications.setNotificationCategoryAsync(ATHAN_CATEGORY_ID, ATHAN_ACTIONS);
-  await Notifications.setNotificationCategoryAsync(REMINDER_CATEGORY_ID, []);
+  try {
+    // Only the athan category carries action buttons. Registering a category
+    // with an empty actions array throws InvalidArgumentException on Android
+    // ("Must provide at least one action"), so reminders use no category.
+    await Notifications.setNotificationCategoryAsync(ATHAN_CATEGORY_ID, ATHAN_ACTIONS);
+  } catch (e) {
+    console.warn('[Notifications] category setup failed', e);
+  }
   await Notifications.cancelAllScheduledNotificationsAsync();
 
   const now = new Date();
@@ -141,7 +157,7 @@ export async function scheduleAllNotifications(
           content: {
             title: label,
             body,
-            sound: `${soundId}.mp3`,
+            sound: athanSound(soundId),
             data: { type: 'athan', prayer, soundId, date: prayerTime.toISOString() },
             categoryIdentifier: ATHAN_CATEGORY_ID,
           },
@@ -164,7 +180,6 @@ export async function scheduleAllNotifications(
                 body: formatTime(iqamaTime),
                 sound: 'default',
                 data: { type: 'iqama', prayer },
-                categoryIdentifier: REMINDER_CATEGORY_ID,
               },
               trigger: {
                 type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -196,7 +211,6 @@ export async function scheduleAllNotifications(
           body: `باقي ${mins} دقائق على وقت ${label}`,
           sound: 'default',
           data: { type: 'reminder', prayer, minutes: mins },
-          categoryIdentifier: REMINDER_CATEGORY_ID,
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -220,9 +234,7 @@ export async function scheduleAllNotifications(
             title: 'أذكار الصباح 🌅',
             body: 'ابدأ يومك بذكر الله',
             sound: 'default',
-            data: { type: 'adhkar_morning' },
-            categoryIdentifier: REMINDER_CATEGORY_ID,
-          },
+            data: { type: 'adhkar_morning' },          },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
             date: t,
@@ -241,9 +253,7 @@ export async function scheduleAllNotifications(
             title: 'أذكار المساء 🌙',
             body: 'لا تنسى أذكار المساء',
             sound: 'default',
-            data: { type: 'adhkar_evening' },
-            categoryIdentifier: REMINDER_CATEGORY_ID,
-          },
+            data: { type: 'adhkar_evening' },          },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
             date: t,
@@ -262,9 +272,7 @@ export async function scheduleAllNotifications(
             title: 'آية اليوم 📖',
             body: 'افتح التطبيق لقراءة آية اليوم',
             sound: 'default',
-            data: { type: 'daily_verse' },
-            categoryIdentifier: REMINDER_CATEGORY_ID,
-          },
+            data: { type: 'daily_verse' },          },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
             date: t,
@@ -283,9 +291,7 @@ export async function scheduleAllNotifications(
             title: 'وقت القرآن 📖',
             body: 'ما تنساش تقرأ ورد القرآن ديالك اليوم',
             sound: 'default',
-            data: { type: 'reading_reminder' },
-            categoryIdentifier: REMINDER_CATEGORY_ID,
-          },
+            data: { type: 'reading_reminder' },          },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
             date: t,

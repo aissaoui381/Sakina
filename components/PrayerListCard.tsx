@@ -127,7 +127,7 @@ const styles = StyleSheet.create({
   // Outer shell — slight negative margin to visually connect with hero
   shell: {
     marginHorizontal: 14,
-    marginTop:        -22,
+    marginTop:        12,
     backgroundColor:  'rgba(32,178,170,0.07)',
     borderWidth:      1,
     borderColor:      'rgba(255,255,255,0.06)',
@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
     alignItems:        'center',
     gap:               12,
     paddingHorizontal: 14,
-    paddingVertical:   11,
+    height:            60,   // fixed, comfortable row height — rows never stretch
   },
   rowCurrent: { backgroundColor: 'rgba(32,178,170,0.10)' },
   accent: {

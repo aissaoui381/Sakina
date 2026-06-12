@@ -2,6 +2,7 @@ import { Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
+import { colors } from '@/constants/colors';
 import { useAppStore } from '@/stores/useAppStore';
 
 export default function Index() {
@@ -18,7 +19,7 @@ export default function Index() {
   }, []);
 
   if (!hydrated) {
-    return <View className="flex-1 bg-bg-primary" />;
+    return <View style={{ flex: 1, backgroundColor: colors.bg.primary }} />;
   }
 
   return <Redirect href={isOnboarded ? '/(tabs)/home' : '/onboarding/language'} />;

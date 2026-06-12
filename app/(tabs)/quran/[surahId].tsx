@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -145,7 +145,7 @@ export default function ReaderScreen() {
         isActive={audio.audioState.currentAyah === item.verse_number}
         showTranslation={translationOn}
         tajweedOn={tajweedOn}
-        onPress={() => openActionSheet(item)}
+        onPressVerse={openActionSheet}
         bookmarked={isBookmarked(surahId, item.verse_number)}
       />
     ),
@@ -252,30 +252,34 @@ export default function ReaderScreen() {
 
 // ─── Ayah Block ───────────────────────────────────────────────────────────────
 
-function AyahBlock({
+const AyahBlock = memo(function AyahBlock({
   verse,
   isActive,
   showTranslation,
   tajweedOn,
-  onPress,
+  onPressVerse,
   bookmarked,
 }: {
   verse: Verse;
   isActive: boolean;
   showTranslation: boolean;
   tajweedOn: boolean;
-  onPress: () => void;
+  /** Stable handler — receives the verse, so memo'd rows skip re-renders */
+  onPressVerse: (verse: Verse) => void;
   bookmarked: boolean;
 }) {
   const translation = verse.translations?.[0];
   const tajweedSegments = useMemo<TajweedSegment[]>(
-    () => (tajweedOn && verse.text_tajweed ? parseTajweedText(verse.text_tajweed) : []),
-    [tajweedOn, verse.text_tajweed],
+    () =>
+      tajweedOn && verse.text_uthmani_tajweed
+        ? parseTajweedText(verse.text_uthmani_tajweed)
+        : [],
+    [tajweedOn, verse.text_uthmani_tajweed],
   );
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => onPressVerse(verse)}
       style={({ pressed }) => [
         styles.ayahBlock,
         isActive && styles.ayahBlockActive,
@@ -316,7 +320,7 @@ function AyahBlock({
       )}
     </Pressable>
   );
-}
+});
 
 // ─── Audio Player ─────────────────────────────────────────────────────────────
 

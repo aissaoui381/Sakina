@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -42,10 +42,7 @@ export default function CalculationScreen() {
   }
 
   return (
-    <View
-      className="flex-1 bg-bg-primary"
-      style={{ paddingTop: insets.top }}
-    >
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: 20,
@@ -53,96 +50,113 @@ export default function CalculationScreen() {
         }}
       >
         {/* Header */}
-        <Pressable onPress={() => router.back()} className="mt-4 mb-6 self-start p-2">
-          <Text className="text-text-secondary text-base">{'←'}</Text>
+        <Pressable
+          onPress={() => router.back()}
+          style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.6 }]}
+        >
+          <Text style={styles.backText}>{'←'}</Text>
         </Pressable>
 
         <Text
-          className="text-text-primary text-2xl font-bold mb-2"
-          style={{ writingDirection: 'rtl', textAlign: language !== 'fr' ? 'right' : 'left' }}
+          style={[
+            styles.title,
+            { writingDirection: 'rtl', textAlign: language !== 'fr' ? 'right' : 'left' },
+          ]}
         >
           {t('onboarding.chooseMethod')}
         </Text>
-        <Text className="text-text-secondary text-sm mb-8">
+        <Text style={styles.subtitle}>
           {country === 'DZ' || country === 'MA'
             ? 'رابطة العالم الإسلامي مُوصى بها للجزائر والمغرب ✓'
             : 'Choose the method used in your region'}
         </Text>
 
         {/* Method list */}
-        <View className="gap-3 mb-8">
+        <View style={{ gap: 12, marginBottom: 32 }}>
           {PRAYER_METHODS.map((m) => {
             const selected = method === m.key;
             return (
               <Pressable
                 key={m.key}
                 onPress={() => setMethod(m.key)}
-                className={`flex-row items-center gap-4 p-4 rounded-2xl border ${
-                  selected ? 'border-teal-bright bg-bg-card' : 'border-app-border bg-bg-card'
-                } active:opacity-80`}
+                style={({ pressed }) => [
+                  styles.methodRow,
+                  { borderColor: selected ? colors.teal.bright : colors.border },
+                  pressed && { opacity: 0.8 },
+                ]}
               >
                 {/* Radio dot */}
                 <View
-                  className={`w-6 h-6 rounded-full border-2 items-center justify-center shrink-0 ${
-                    selected ? 'border-teal-bright' : 'border-text-muted'
-                  }`}
+                  style={[
+                    styles.radio,
+                    { borderColor: selected ? colors.teal.bright : colors.text.muted },
+                  ]}
                 >
-                  {selected && (
-                    <View className="w-3 h-3 rounded-full bg-teal-bright" />
-                  )}
+                  {selected && <View style={styles.radioDot} />}
                 </View>
 
-                <View className="flex-1">
+                <View style={{ flex: 1 }}>
                   <Text
-                    className="text-text-primary font-semibold text-base"
-                    style={
-                      language !== 'fr'
-                        ? { fontFamily: 'Amiri', fontSize: 17, lineHeight: 28, textAlign: 'right', writingDirection: 'rtl' }
-                        : undefined
-                    }
+                    style={[
+                      styles.methodName,
+                      language !== 'fr' && {
+                        fontFamily: 'Amiri',
+                        fontSize: 17,
+                        lineHeight: 28,
+                        textAlign: 'right',
+                        writingDirection: 'rtl',
+                      },
+                    ]}
                   >
                     {getMethodLabel(m.key)}
                   </Text>
-                  <Text className="text-text-muted text-xs mt-0.5">{m.region}</Text>
+                  <Text style={styles.methodRegion}>{m.region}</Text>
                 </View>
 
-                {selected && (
-                  <Text className="text-teal-bright text-xl shrink-0">✓</Text>
-                )}
+                {selected && <Text style={styles.checkMark}>✓</Text>}
               </Pressable>
             );
           })}
         </View>
 
         {/* Madhab toggle */}
-        <View className="mb-2">
+        <View style={{ marginBottom: 8 }}>
           <Text
-            className="text-text-secondary text-sm mb-3"
-            style={{ writingDirection: 'rtl', textAlign: language !== 'fr' ? 'right' : 'left' }}
+            style={[
+              styles.madhabLabel,
+              { writingDirection: 'rtl', textAlign: language !== 'fr' ? 'right' : 'left' },
+            ]}
           >
             المذهب الفقهي / Madhab
           </Text>
-          <View className="flex-row bg-bg-card rounded-xl border border-app-border overflow-hidden">
+          <View style={styles.madhabRow}>
             {(['hanafi', 'shafi'] as Madhab[]).map((m) => (
               <Pressable
                 key={m}
                 onPress={() => setMadhab(m)}
-                className={`flex-1 py-3.5 items-center ${
-                  madhab === m ? 'bg-teal-bright' : ''
-                } active:opacity-80`}
+                style={({ pressed }) => [
+                  styles.madhabBtn,
+                  madhab === m && { backgroundColor: colors.teal.bright },
+                  pressed && { opacity: 0.8 },
+                ]}
               >
                 <Text
-                  className={`font-semibold text-base ${
-                    madhab === m ? 'text-white' : 'text-text-secondary'
-                  }`}
-                  style={{ fontFamily: 'Amiri', lineHeight: 26 }}
+                  style={{
+                    fontFamily: 'Amiri',
+                    lineHeight: 26,
+                    fontWeight: '600',
+                    fontSize: 16,
+                    color: madhab === m ? '#FFFFFF' : colors.text.secondary,
+                  }}
                 >
                   {m === 'hanafi' ? 'حنفي' : 'شافعي'}
                 </Text>
                 <Text
-                  className={`text-xs mt-0.5 ${
-                    madhab === m ? 'text-white/80' : 'text-text-muted'
-                  }`}
+                  style={{
+                    fontSize: 12,
+                    marginTop: 2,
+                    color: madhab === m ? 'rgba(255,255,255,0.8)' : colors.text.muted,
+                  }}
                 >
                   {m === 'hanafi' ? 'Hanafi' : "Shafi'i"}
                 </Text>
@@ -154,18 +168,111 @@ export default function CalculationScreen() {
 
       {/* Sticky save button */}
       <View
-        className="absolute bottom-0 left-0 right-0 px-5 bg-bg-primary border-t border-app-border"
-        style={{ paddingBottom: insets.bottom + 12, paddingTop: 12 }}
+        style={[styles.footer, { paddingBottom: insets.bottom + 12, paddingTop: 12 }]}
       >
         <Pressable
           onPress={handleSave}
-          className="bg-teal-bright rounded-xl py-4 items-center active:opacity-80"
+          style={({ pressed }) => [styles.saveBtn, pressed && { opacity: 0.8 }]}
         >
-          <Text className="text-white font-bold text-base">
-            {t('onboarding.continue')} ←
-          </Text>
+          <Text style={styles.saveBtnText}>{t('onboarding.continue')} ←</Text>
         </Pressable>
       </View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg.primary },
+  backBtn: {
+    marginTop: 16,
+    marginBottom: 24,
+    alignSelf: 'flex-start',
+    padding: 8,
+  },
+  backText: { color: colors.text.secondary, fontSize: 16 },
+  title: {
+    color: colors.text.primary,
+    fontSize: 24,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  subtitle: {
+    color: colors.text.secondary,
+    fontSize: 14,
+    marginBottom: 32,
+  },
+  methodRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    backgroundColor: colors.bg.card,
+  },
+  radio: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  radioDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: colors.teal.bright,
+  },
+  methodName: {
+    color: colors.text.primary,
+    fontWeight: '600',
+    fontSize: 16,
+  },
+  methodRegion: {
+    color: colors.text.muted,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  checkMark: {
+    color: colors.teal.bright,
+    fontSize: 20,
+    flexShrink: 0,
+  },
+  madhabLabel: {
+    color: colors.text.secondary,
+    fontSize: 14,
+    marginBottom: 12,
+  },
+  madhabRow: {
+    flexDirection: 'row',
+    backgroundColor: colors.bg.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  madhabBtn: {
+    flex: 1,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  footer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 20,
+    backgroundColor: colors.bg.primary,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  saveBtn: {
+    backgroundColor: colors.teal.bright,
+    borderRadius: 12,
+    paddingVertical: 16,
+    alignItems: 'center',
+  },
+  saveBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },
+});

@@ -5,6 +5,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { PrayerName } from '@/lib/prayerTimes';
 
 export type TimeFormat = '12h' | '24h';
+export type CompassDialStyle = 'classic' | 'minimal' | 'geometric';
 
 const ALL_PRAYERS: PrayerName[] = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
@@ -31,8 +32,9 @@ interface SettingsState {
   showSunrise:   boolean;
 
   // Display
-  timeFormat:     TimeFormat;
-  arabicFontSize: number;
+  timeFormat:       TimeFormat;
+  arabicFontSize:   number;
+  compassDialStyle: CompassDialStyle;
 
   // Reminder notifications
   adhkarMorningEnabled:  boolean;
@@ -56,6 +58,7 @@ interface SettingsState {
   setShowSunrise:            (v: boolean) => void;
   setTimeFormat:             (f: TimeFormat) => void;
   setArabicFontSize:         (size: number) => void;
+  setCompassDialStyle:       (style: CompassDialStyle) => void;
   setAdhkarMorningEnabled:   (v: boolean) => void;
   setAdhkarMorningTime:      (t: string) => void;
   setAdhkarEveningEnabled:   (v: boolean) => void;
@@ -80,6 +83,7 @@ export const useSettingsStore = create<SettingsState>()(
       showSunrise:           false,
       timeFormat:            '24h',
       arabicFontSize:        22,
+      compassDialStyle:      'classic',
       adhkarMorningEnabled:  true,
       adhkarMorningTime:     '05:30',
       adhkarEveningEnabled:  true,
@@ -104,6 +108,7 @@ export const useSettingsStore = create<SettingsState>()(
       setShowSunrise:            (showSunrise) => set({ showSunrise }),
       setTimeFormat:             (timeFormat) => set({ timeFormat }),
       setArabicFontSize:         (arabicFontSize) => set({ arabicFontSize }),
+      setCompassDialStyle:       (compassDialStyle) => set({ compassDialStyle }),
       setAdhkarMorningEnabled:   (adhkarMorningEnabled) => set({ adhkarMorningEnabled }),
       setAdhkarMorningTime:      (adhkarMorningTime) => set({ adhkarMorningTime }),
       setAdhkarEveningEnabled:   (adhkarEveningEnabled) => set({ adhkarEveningEnabled }),

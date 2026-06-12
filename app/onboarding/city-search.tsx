@@ -7,6 +7,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -111,14 +112,16 @@ export default function CitySearchScreen() {
 
   return (
     <KeyboardAvoidingView
-      className="flex-1 bg-bg-primary"
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={{ paddingTop: insets.top }}
+      style={[styles.screen, { paddingTop: insets.top }]}
     >
       {/* Header */}
-      <View className="flex-row items-center gap-3 px-4 py-3">
-        <Pressable onPress={() => router.back()} className="p-2">
-          <Text className="text-text-secondary text-xl">{'←'}</Text>
+      <View style={styles.header}>
+        <Pressable
+          onPress={() => router.back()}
+          style={({ pressed }) => [{ padding: 8 }, pressed && { opacity: 0.6 }]}
+        >
+          <Text style={styles.backText}>{'←'}</Text>
         </Pressable>
         <TextInput
           ref={inputRef}
@@ -126,8 +129,7 @@ export default function CitySearchScreen() {
           onChangeText={setQuery}
           placeholder="ابحث عن مدينتك... / Cherche ta ville..."
           placeholderTextColor={colors.text.muted}
-          className="flex-1 text-text-primary text-base py-3 px-4 bg-bg-card rounded-xl border border-app-border"
-          style={{ fontFamily: 'Amiri', fontSize: 16, lineHeight: 24 }}
+          style={styles.input}
           returnKeyType="search"
           autoCorrect={false}
           autoCapitalize="none"
@@ -137,17 +139,17 @@ export default function CitySearchScreen() {
 
       {/* Results */}
       {error ? (
-        <View className="flex-1 items-center justify-center gap-2 px-6">
-          <Text className="text-text-secondary text-base text-center">
-            {t('common.error')}
-          </Text>
+        <View style={styles.centerBox}>
+          <Text style={styles.centerText}>{t('common.error')}</Text>
           <Pressable onPress={() => setQuery((q) => q + ' ')}>
-            <Text className="text-teal-bright text-base">{t('common.retry')}</Text>
+            <Text style={{ color: colors.teal.bright, fontSize: 16 }}>
+              {t('common.retry')}
+            </Text>
           </Pressable>
         </View>
       ) : results.length === 0 && query.trim().length >= 2 && !searching ? (
-        <View className="flex-1 items-center justify-center px-6">
-          <Text className="text-text-muted text-base text-center">
+        <View style={styles.centerBox}>
+          <Text style={[styles.centerText, { color: colors.text.muted }]}>
             ما كاين والو. عاود الكتابة.
           </Text>
         </View>
@@ -160,24 +162,21 @@ export default function CitySearchScreen() {
           renderItem={({ item }) => (
             <Pressable
               onPress={() => handleSelect(item)}
-              className="flex-row items-center px-5 py-4 border-b border-app-border active:bg-bg-card"
+              style={({ pressed }) => [
+                styles.resultRow,
+                pressed && { backgroundColor: colors.bg.card },
+              ]}
             >
-              <Text className="text-2xl mr-3">📍</Text>
-              <View className="flex-1">
-                <Text
-                  className="text-text-primary text-base font-medium"
-                  numberOfLines={1}
-                >
+              <Text style={{ fontSize: 24, marginRight: 12 }}>📍</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.resultName} numberOfLines={1}>
                   {cityName(item)}
                 </Text>
-                <Text
-                  className="text-text-secondary text-sm mt-0.5"
-                  numberOfLines={1}
-                >
+                <Text style={styles.resultDetail} numberOfLines={1}>
                   {shortDisplay(item)}
                 </Text>
               </View>
-              <Text className="text-text-muted text-sm ml-2">
+              <Text style={styles.resultCountry}>
                 {(item.address.country_code ?? '').toUpperCase()}
               </Text>
             </Pressable>
@@ -187,3 +186,63 @@ export default function CitySearchScreen() {
     </KeyboardAvoidingView>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg.primary },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  backText: { color: colors.text.secondary, fontSize: 20 },
+  input: {
+    flex: 1,
+    color: colors.text.primary,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    backgroundColor: colors.bg.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    fontFamily: 'Amiri',
+    fontSize: 16,
+    lineHeight: 24,
+  },
+  centerBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 24,
+  },
+  centerText: {
+    color: colors.text.secondary,
+    fontSize: 16,
+    textAlign: 'center',
+  },
+  resultRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  resultName: {
+    color: colors.text.primary,
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  resultDetail: {
+    color: colors.text.secondary,
+    fontSize: 14,
+    marginTop: 2,
+  },
+  resultCountry: {
+    color: colors.text.muted,
+    fontSize: 14,
+    marginLeft: 8,
+  },
+});

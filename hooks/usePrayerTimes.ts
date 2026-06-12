@@ -65,7 +65,9 @@ export function usePrayerTimes(): UsePrayerTimesReturn {
       return;
     }
 
-    const methodKey  = (calculationMethod ?? 'ummAlQura') as CalculationMethodKey;
+    // MWL is the correct default for DZ/MA latitudes — UmmAlQura's fixed
+    // 90-min Isha is Saudi-specific and wrong for North Africa.
+    const methodKey  = (calculationMethod ?? 'muslimWorldLeague') as CalculationMethodKey;
     const madhabKey  = (madhab ?? 'hanafi') as Madhab;
 
     setLoading(true);

@@ -2,8 +2,10 @@
  * Athan Audio Manager
  *
  * Priority order for resolving audio source:
- *   1. Bundled MP3 (ships with the app — real recordings, always offline-ready)
- *   2. Locally cached file downloaded from CDN on first use
+ *   1. Bundled M4A/AAC (ships with the app — always offline-ready; AAC at the
+ *      sources' native sample rates keeps the bundle small)
+ *   2. Locally cached file downloaded from CDN on first use (CDN serves .mp3,
+ *      cached verbatim as .mp3 — see cacheUri for why the extension stays)
  *   3. Fallback to bundled Makkah
  *
  * Uses expo-file-system legacy API (stable, fully typed).
@@ -63,9 +65,9 @@ export const ATHAN_RECITERS: AthanReciter[] = [
 // ─── Bundled assets ───────────────────────────────────────────────────────────
 
 const BUNDLED: Record<string, number> = {
-  makkah:       require('../assets/sounds/makkah.mp3'),
-  madinah:      require('../assets/sounds/madinah.mp3'),
-  fajr_special: require('../assets/sounds/fajr_special.mp3'),
+  makkah:       require('../assets/sounds/makkah.m4a'),
+  madinah:      require('../assets/sounds/madinah.m4a'),
+  fajr_special: require('../assets/sounds/fajr_special.m4a'),
 };
 
 // ─── Cache helpers ────────────────────────────────────────────────────────────
@@ -74,6 +76,9 @@ const MIN_BYTES = 10_000;
 
 function cacheUri(id: string): string {
   const base = FileSystem.documentDirectory ?? FileSystem.cacheDirectory ?? '';
+  // Cache keeps the .mp3 extension on purpose: the CDN serves MP3 bytes and
+  // iOS AVPlayer resolves local file format FROM the extension — naming MP3
+  // bytes ".m4a" can fail to play on iOS. Only bundled assets moved to M4A.
   return `${base}athan_cache/${id}.mp3`;
 }
 
