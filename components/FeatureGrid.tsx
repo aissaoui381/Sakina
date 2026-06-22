@@ -11,11 +11,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
+import { AppIcon, type IconName } from '@/components/ui/Icon';
 
 export interface FeatureItem {
   key:   string;
   label: string;
-  emoji: string;
+  icon:  IconName;
   route: string;
 }
 
@@ -41,7 +42,7 @@ function FeatureGridBase({ items }: FeatureGridProps) {
           {/* Double-bezel: soft outer ring → card-toned inner circle */}
           <View style={styles.ringOuter}>
             <View style={styles.ringInner}>
-              <Text style={{ fontSize: 21 }}>{item.emoji}</Text>
+              <AppIcon name={item.icon} size={22} color={colors.teal.bright} />
             </View>
           </View>
           <Text style={styles.label} numberOfLines={1}>{item.label}</Text>

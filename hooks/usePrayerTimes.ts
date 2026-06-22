@@ -12,6 +12,7 @@ import {
   type PrayerTimesResult,
 } from '@/lib/prayerTimes';
 import { useAppStore, type Madhab } from '@/stores/useAppStore';
+import { useSettingsStore } from '@/stores/useSettingsStore';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -34,10 +35,27 @@ export interface UsePrayerTimesReturn {
   refresh: () => void;
 }
 
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function applyManualOffsets(
+  times: PrayerTimesResult,
+  offsets: Record<PrayerName, number>,
+): PrayerTimesResult {
+  return {
+    ...times,
+    fajr:    new Date(times.fajr.getTime()    + (offsets.fajr    ?? 0) * 60_000),
+    dhuhr:   new Date(times.dhuhr.getTime()   + (offsets.dhuhr   ?? 0) * 60_000),
+    asr:     new Date(times.asr.getTime()     + (offsets.asr     ?? 0) * 60_000),
+    maghrib: new Date(times.maghrib.getTime() + (offsets.maghrib ?? 0) * 60_000),
+    isha:    new Date(times.isha.getTime()    + (offsets.isha    ?? 0) * 60_000),
+  };
+}
+
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
 export function usePrayerTimes(): UsePrayerTimesReturn {
-  const onboarding = useAppStore((s) => s.onboarding);
+  const onboarding    = useAppStore((s) => s.onboarding);
+  const manualOffsets = useSettingsStore((s) => s.manualOffsets);
   const { latitude, longitude, calculationMethod, madhab } = onboarding;
 
   const [today, setToday] = useState<PrayerTimesResult | null>(null);
@@ -83,15 +101,15 @@ export function usePrayerTimes(): UsePrayerTimesReturn {
         calculatePrayerTimes(next, latitude, longitude, methodKey, madhabKey),
       ]);
 
-      setToday(todayTimes);
-      setTomorrow(tomorrowTimes);
+      setToday(applyManualOffsets(todayTimes, manualOffsets));
+      setTomorrow(applyManualOffsets(tomorrowTimes, manualOffsets));
     } catch (err) {
       setError('فشل حساب أوقات الصلاة. تحقق من موقعك.');
       console.error('[usePrayerTimes]', err);
     } finally {
       setLoading(false);
     }
-  }, [latitude, longitude, calculationMethod, madhab]);
+  }, [latitude, longitude, calculationMethod, madhab, manualOffsets]);
 
   // Recalculate whenever location / method changes
   useEffect(() => { void calculate(); }, [calculate]);

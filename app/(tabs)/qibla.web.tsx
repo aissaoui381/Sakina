@@ -2,12 +2,13 @@ import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '@/constants/colors';
+import { AppIcon } from '@/components/ui/Icon';
 
 export default function QiblaScreenWeb() {
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
       <View style={styles.center}>
-        <Text style={styles.icon}>🕋</Text>
+        <AppIcon name="kaaba" size={60} color={colors.gold} strokeWidth={1.5} />
         <Text style={styles.title}>القبلة</Text>
         <Text style={styles.sub}>
           بوصلة القبلة متاحة على التطبيق فقط

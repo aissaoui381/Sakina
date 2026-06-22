@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, type AppStateStatus } from 'react-native';
 
 import type { PrayerName } from '@/lib/prayerTimes';
-import { resolveAthanSource, ATHAN_RECITERS } from '@/lib/athanAudio';
+import { resolveAthanSource, prefetchAthan, ATHAN_RECITERS } from '@/lib/athanAudio';
 import {
   scheduleAllNotifications,
   setupNotificationChannels,
@@ -139,8 +139,8 @@ export function useAthan(): UseAthanReturn {
     try {
       await setupNotificationChannels();
       await Notifications.setNotificationCategoryAsync(ATHAN_CATEGORY_ID, [
-        { identifier: 'DISMISS', buttonTitle: 'تم ✓', options: { isDestructive: false, isAuthenticationRequired: false } },
-        { identifier: 'SNOOZE_5', buttonTitle: 'تذكيرني ⏰', options: { isDestructive: false, isAuthenticationRequired: false } },
+        { identifier: 'DISMISS', buttonTitle: 'تم', options: { isDestructive: false, isAuthenticationRequired: false } },
+        { identifier: 'SNOOZE_5', buttonTitle: 'تذكيرني', options: { isDestructive: false, isAuthenticationRequired: false } },
       ]);
     } catch (e) {
       // Channel/category setup must never crash startup with an unhandled rejection
@@ -177,6 +177,7 @@ export function useAthan(): UseAthanReturn {
         silentModeOverride:    settings.silentModeOverride,
         prayerReminderMinutes: settings.prayerReminderMinutes,
         iqamaOffsets:          settings.iqamaOffsets,
+        manualOffsets:         settings.manualOffsets,
       },
       {
         adhkarMorningEnabled:   settings.adhkarMorningEnabled,
@@ -190,6 +191,15 @@ export function useAthan(): UseAthanReturn {
       },
     );
   }, [onboarding, permissionGranted, settings]);
+
+  // ── Pre-warm audio cache on startup ──────────────────────────────────────
+
+  useEffect(() => {
+    // Fire-and-forget: ensures bundled fallback is ready and CDN cache is hot
+    void prefetchAthan(settings.athanSoundId);
+    void prefetchAthan(settings.fajrSoundId);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── Cold-start handler ────────────────────────────────────────────────────
 
@@ -249,7 +259,7 @@ export function useAthan(): UseAthanReturn {
           identifier: `snooze_${prayer}_${Date.now()}`,
           content: {
             title: PRAYER_LABELS[prayer],
-            body: `🔔 ${formatTime(snoozeTime)} — تذكير`,
+            body: `${formatTime(snoozeTime)} — تذكير`,
             sound: `${soundId}.m4a`,
             data: { ...data, type: 'athan' } as unknown as Record<string, unknown>,
             categoryIdentifier: ATHAN_CATEGORY_ID,

@@ -29,6 +29,7 @@ export interface PrayerNotificationSettings {
   silentModeOverride:    boolean;
   prayerReminderMinutes: Record<PrayerName, number>;
   iqamaOffsets:          Record<PrayerName, number>;
+  manualOffsets:         Record<PrayerName, number>;
 }
 
 export interface ReminderNotificationSettings {
@@ -109,7 +110,9 @@ export async function scheduleAllNotifications(
   force = false,
 ): Promise<void> {
   if (Platform.OS === 'web') return;
-  const today    = new Date().toISOString().split('T')[0]!;
+  // Use LOCAL date so UTC+1/+2 users get the right date near midnight
+  const now   = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const lastDate = await cacheGet<string>(SCHEDULE_CACHE_KEY);
   if (!force && lastDate === today) return;
 
@@ -122,8 +125,6 @@ export async function scheduleAllNotifications(
     console.warn('[Notifications] category setup failed', e);
   }
   await Notifications.cancelAllScheduledNotificationsAsync();
-
-  const now = new Date();
 
   for (let day = 0; day < 7; day++) {
     const date = new Date(now);
@@ -144,7 +145,8 @@ export async function scheduleAllNotifications(
       for (const prayer of PRAYERS_5) {
         if (!prayerSettings.prayerAthanEnabled[prayer]) continue;
 
-        const prayerTime = times[prayer];
+        const manualMs   = (prayerSettings.manualOffsets?.[prayer] ?? 0) * 60_000;
+        const prayerTime = new Date(times[prayer].getTime() + manualMs);
         if (prayerTime <= now) continue;
 
         const isFajr  = prayer === 'fajr';
@@ -198,7 +200,8 @@ export async function scheduleAllNotifications(
       const mins = prayerSettings.prayerReminderMinutes[prayer];
       if (!mins || mins <= 0) continue;
 
-      const prayerTime = times[prayer];
+      const manualMs     = (prayerSettings.manualOffsets?.[prayer] ?? 0) * 60_000;
+      const prayerTime   = new Date(times[prayer].getTime() + manualMs);
       const reminderTime = new Date(prayerTime.getTime() - mins * 60_000);
       if (reminderTime <= now) continue;
 
@@ -207,7 +210,7 @@ export async function scheduleAllNotifications(
       await Notifications.scheduleNotificationAsync({
         identifier: `reminder_${prayer}_${dateStr}`,
         content: {
-          title: `⏰ ${label}`,
+          title: label,
           body: `باقي ${mins} دقائق على وقت ${label}`,
           sound: 'default',
           data: { type: 'reminder', prayer, minutes: mins },
@@ -231,7 +234,7 @@ export async function scheduleAllNotifications(
         await Notifications.scheduleNotificationAsync({
           identifier: `adhkar_morning_${dateStr}`,
           content: {
-            title: 'أذكار الصباح 🌅',
+            title: 'أذكار الصباح',
             body: 'ابدأ يومك بذكر الله',
             sound: 'default',
             data: { type: 'adhkar_morning' },          },
@@ -250,7 +253,7 @@ export async function scheduleAllNotifications(
         await Notifications.scheduleNotificationAsync({
           identifier: `adhkar_evening_${dateStr}`,
           content: {
-            title: 'أذكار المساء 🌙',
+            title: 'أذكار المساء',
             body: 'لا تنسى أذكار المساء',
             sound: 'default',
             data: { type: 'adhkar_evening' },          },
@@ -269,7 +272,7 @@ export async function scheduleAllNotifications(
         await Notifications.scheduleNotificationAsync({
           identifier: `verse_daily_${dateStr}`,
           content: {
-            title: 'آية اليوم 📖',
+            title: 'آية اليوم',
             body: 'افتح التطبيق لقراءة آية اليوم',
             sound: 'default',
             data: { type: 'daily_verse' },          },
@@ -288,7 +291,7 @@ export async function scheduleAllNotifications(
         await Notifications.scheduleNotificationAsync({
           identifier: `reading_reminder_${dateStr}`,
           content: {
-            title: 'وقت القرآن 📖',
+            title: 'وقت القرآن',
             body: 'ما تنساش تقرأ ورد القرآن ديالك اليوم',
             sound: 'default',
             data: { type: 'reading_reminder' },          },
@@ -309,8 +312,8 @@ export async function scheduleAllNotifications(
 
 function buildAthanBody(prayer: PrayerName, prayerTime: Date): string {
   const timeStr = formatTime(prayerTime);
-  if (prayer === 'fajr') return `${timeStr} — الصلاة خير من النوم 🌙`;
-  return `${timeStr} — حان وقت الصلاة 🤲`;
+  if (prayer === 'fajr') return `${timeStr} — الصلاة خير من النوم`;
+  return `${timeStr} — حان وقت الصلاة`;
 }
 
 function formatTime(d: Date): string {

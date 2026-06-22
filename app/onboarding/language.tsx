@@ -1,52 +1,47 @@
+import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
+import { AppIcon, type IconName } from '@/components/ui/Icon';
 import i18n, { type SupportedLanguage } from '@/lib/i18n';
 import { useAppStore } from '@/stores/useAppStore';
 
-interface LanguageOption {
+interface LangOption {
   code:    SupportedLanguage;
-  flag:    string;
-  label:   string;
+  flag:    IconName;
+  name:    string;
   sub:     string;
-  preview: string; // Shows how the Athan notification looks in this dialect
+  preview: string;
   isRTL:  boolean;
 }
 
-const LANGUAGES: LanguageOption[] = [
+const LANGUAGES: LangOption[] = [
   {
     code:    'ar-DZ',
-    flag:    '🇩🇿',
-    label:   'الجزائر',
+    flag:    'language',
+    name:    'الدارجة',
     sub:     'دارجة جزائرية',
-    preview: 'وقت الفجر دخل — صحّي 🤲',
-    isRTL:  true,
-  },
-  {
-    code:    'ar-MA',
-    flag:    '🇲🇦',
-    label:   'المغرب',
-    sub:     'دارجة مغربية',
-    preview: 'جا وقت الفجر — فيق 🤲',
+    preview: 'وقت الفجر دخل — صحّي يا خوي',
     isRTL:  true,
   },
   {
     code:    'ar',
-    flag:    '📖',
-    label:   'عربي فصحى',
-    sub:     'Modern Standard Arabic',
-    preview: 'حان وقت صلاة الفجر 🤲',
+    flag:    'language',
+    name:    'العربية',
+    sub:     'العربية الفصحى',
+    preview: 'حان وقت صلاة الفجر',
     isRTL:  true,
   },
   {
     code:    'fr',
-    flag:    '🇫🇷',
-    label:   'Français',
-    sub:     'French',
-    preview: "C'est l'heure du Fajr 🤲",
+    flag:    'language',
+    name:    'Français',
+    sub:     'Langue française',
+    preview: "C'est l'heure du Fajr — réveille-toi",
     isRTL:  false,
   },
 ];
@@ -56,77 +51,56 @@ export default function LanguageScreen() {
   const setLanguage = useAppStore((s) => s.setLanguage);
 
   function handleSelect(lang: SupportedLanguage) {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setLanguage(lang);
-    i18n.changeLanguage(lang);
+    void i18n.changeLanguage(lang);
     router.push('/onboarding/location');
   }
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <ScrollView
-        contentContainerStyle={[
-          styles.scroll,
-          { paddingBottom: insets.bottom + 32 },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {/* ── Logo ── */}
-        <View style={styles.logoWrap}>
-          <View style={styles.logoCircle}>
-            <Text style={styles.logoEmoji}>🕌</Text>
-          </View>
-          <Text style={styles.appName}>سكينة</Text>
-          <Text style={styles.appNameLatin}>Sakina</Text>
-        </View>
+    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom + 24 }]}>
 
-        {/* ── Title ── */}
-        <View style={styles.titleWrap}>
-          <Text style={styles.title}>اختار لغتك</Text>
-          <Text style={styles.titleSub}>Choisis ta langue</Text>
-        </View>
+      {/* Logo */}
+      <Animated.View entering={FadeInDown.delay(0).springify().damping(18)} style={styles.logoWrap}>
+        <Animated.View entering={ZoomIn.delay(60).springify().damping(14)} style={styles.logoCircle}>
+          <AppIcon name="moon" size={36} color={colors.teal.bright} strokeWidth={1.5} />
+        </Animated.View>
+        <Text style={styles.appName}>سكينة</Text>
+        <Text style={styles.appNameLatin}>SAKINA</Text>
+      </Animated.View>
 
-        {/* ── Language grid 2×2 ── */}
-        <View style={styles.grid}>
-          <View style={styles.row}>
-            {LANGUAGES.slice(0, 2).map((lang) => (
-              <LanguageCard
-                key={lang.code}
-                lang={lang}
-                onPress={() => handleSelect(lang.code)}
-              />
-            ))}
-          </View>
-          <View style={styles.row}>
-            {LANGUAGES.slice(2, 4).map((lang) => (
-              <LanguageCard
-                key={lang.code}
-                lang={lang}
-                onPress={() => handleSelect(lang.code)}
-              />
-            ))}
-          </View>
-        </View>
+      {/* Title */}
+      <Animated.View entering={FadeInDown.delay(200).springify().damping(18)} style={styles.titleWrap}>
+        <Text style={styles.title}>اختار لغتك</Text>
+        <Text style={styles.titleFr}>Choisis ta langue</Text>
+      </Animated.View>
 
-        {/* ── Hint ── */}
+      {/* Language cards — stacked vertically, large touch targets */}
+      <View style={styles.cards}>
+        {LANGUAGES.map((lang, i) => (
+          <LangCard key={lang.code} lang={lang} index={i} onPress={() => handleSelect(lang.code)} />
+        ))}
+      </View>
+
+      {/* Footer hint */}
+      <Animated.View entering={FadeInDown.delay(500).springify().damping(18)}>
         <Text style={styles.hint}>
-          يمكنك تغيير اللغة في أي وقت · Changeable in settings
+          يمكنك تغيير اللغة وقتاش تحب من الإعدادات
         </Text>
-      </ScrollView>
+        <Text style={styles.hintFr}>
+          Modifiable à tout moment dans les réglages
+        </Text>
+      </Animated.View>
+
     </View>
   );
 }
 
-// ─── Language Card ──────────────────────────────────────────────────────────────
+// ─── Language card ────────────────────────────────────────────────────────────
 
-function LanguageCard({
-  lang,
-  onPress,
-}: {
-  lang: LanguageOption;
-  onPress: () => void;
-}) {
+function LangCard({ lang, index, onPress }: { lang: LangOption; index: number; onPress: () => void }) {
   return (
+    <Animated.View entering={FadeInDown.delay(340 + index * 80).springify().damping(18)}>
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [
@@ -134,162 +108,181 @@ function LanguageCard({
         pressed && styles.cardPressed,
       ]}
     >
-      {/* Flag */}
-      <Text style={styles.cardFlag}>{lang.flag}</Text>
+      {/* Left: flag + names */}
+      <View style={styles.cardLeft}>
+        <View style={styles.cardFlag}>
+          <AppIcon name={lang.flag} size={24} color={colors.teal.bright} />
+        </View>
+        <View style={styles.cardLabels}>
+          <Text
+            style={[
+              styles.cardName,
+              lang.isRTL && { fontFamily: fonts.arabic, lineHeight: 30, fontSize: 20 },
+            ]}
+          >
+            {lang.name}
+          </Text>
+          <Text style={styles.cardSub}>{lang.sub}</Text>
+        </View>
+      </View>
 
-      {/* Label */}
-      <Text
-        style={[
-          styles.cardLabel,
-          lang.isRTL && { fontFamily: fonts.arabic, lineHeight: 30 },
-        ]}
-      >
-        {lang.label}
-      </Text>
+      {/* Right: preview bubble */}
+      <View style={styles.cardPreviewWrap}>
+        <Text
+          style={[
+            styles.cardPreview,
+            lang.isRTL && { fontFamily: fonts.arabic, lineHeight: 22, textAlign: 'right' },
+          ]}
+          numberOfLines={2}
+        >
+          {lang.preview}
+        </Text>
+      </View>
 
-      {/* Sub-label (dialect name) */}
-      <Text style={styles.cardSub}>{lang.sub}</Text>
-
-      {/* Divider */}
-      <View style={styles.cardDivider} />
-
-      {/* Preview — how the app speaks in this dialect */}
-      <Text
-        style={[
-          styles.cardPreview,
-          lang.isRTL && {
-            fontFamily: fonts.arabic,
-            lineHeight: 22,
-            textAlign:  'right',
-          },
-        ]}
-        numberOfLines={2}
-      >
-        {lang.preview}
-      </Text>
+      {/* Arrow */}
+      <AppIcon name="back" size={20} color={colors.text.muted} />
     </Pressable>
+    </Animated.View>
   );
 }
 
-// ─── Styles ─────────────────────────────────────────────────────────────────────
+// ─── Styles ───────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
   root: {
     flex:            1,
     backgroundColor: colors.bg.primary,
-  },
-  scroll: {
     paddingHorizontal: 20,
-    paddingTop:        8,
+    justifyContent:  'space-between',
   },
 
-  // Logo section
   logoWrap: {
-    alignItems: 'center',
-    marginTop:  40,
-    marginBottom: 28,
-    gap:        6,
+    alignItems:   'center',
+    marginTop:    32,
+    gap:          4,
   },
   logoCircle: {
-    width:           72,
-    height:          72,
-    borderRadius:    36,
+    width:           80,
+    height:          80,
+    borderRadius:    40,
     backgroundColor: colors.bg.card,
     borderWidth:     1.5,
     borderColor:     colors.teal.bright,
     alignItems:      'center',
     justifyContent:  'center',
-    marginBottom:    4,
+    marginBottom:    8,
   },
-  logoEmoji: { fontSize: 34 },
+  logoEmoji: { fontSize: 38 },
   appName: {
     fontFamily: fonts.arabic,
-    fontSize:   32,
+    fontSize:   34,
     color:      colors.text.arabic,
-    lineHeight: 48,
+    lineHeight: 50,
   },
   appNameLatin: {
     fontFamily:    fonts.latin,
-    fontSize:      13,
+    fontSize:      11,
     color:         colors.teal.bright,
-    letterSpacing: 4,
-    textTransform: 'uppercase',
+    letterSpacing: 5,
   },
 
-  // Title
   titleWrap: {
-    alignItems:   'center',
-    marginBottom: 28,
-    gap:          4,
+    alignItems: 'center',
+    gap:        4,
   },
   title: {
     fontFamily: fonts.arabic,
     fontSize:   22,
+    fontWeight: '700',
     color:      colors.text.primary,
     lineHeight: 34,
-    fontWeight: '700',
   },
-  titleSub: {
+  titleFr: {
     fontFamily: fonts.latin,
     fontSize:   14,
     color:      colors.text.secondary,
   },
 
-  // Grid
-  grid: { gap: 12 },
-  row:  { flexDirection: 'row', gap: 12 },
+  cards: {
+    gap: 14,
+  },
 
-  // Card
   card: {
-    flex:            1,
-    backgroundColor: colors.bg.card,
-    borderRadius:    20,
-    borderWidth:     1,
-    borderColor:     colors.border,
-    paddingVertical: 20,
-    paddingHorizontal: 14,
-    alignItems:      'center',
-    gap:             6,
+    flexDirection:    'row',
+    alignItems:       'center',
+    backgroundColor:  colors.bg.card,
+    borderRadius:     20,
+    borderWidth:      1,
+    borderColor:      colors.border,
+    paddingVertical:  18,
+    paddingHorizontal: 18,
+    gap:              14,
   },
   cardPressed: {
     backgroundColor: colors.bg.cardHover,
     borderColor:     colors.teal.bright,
   },
-  cardFlag: { fontSize: 38 },
-  cardLabel: {
+
+  cardLeft: {
+    flexDirection: 'row',
+    alignItems:    'center',
+    gap:           12,
+    flex:          0,
+  },
+  cardFlag: {
+    width: 36,
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  cardLabels: {
+    gap: 2,
+  },
+  cardName: {
     fontFamily: fonts.latin,
-    fontSize:   16,
-    color:      colors.text.primary,
+    fontSize:   18,
     fontWeight: '700',
-    textAlign:  'center',
+    color:      colors.text.primary,
   },
   cardSub: {
     fontFamily: fonts.latin,
-    fontSize:   11,
+    fontSize:   12,
     color:      colors.teal.bright,
-    textAlign:  'center',
   },
-  cardDivider: {
-    width:           32,
-    height:          1,
-    backgroundColor: colors.border,
-    marginVertical:  4,
+
+  cardPreviewWrap: {
+    flex:             1,
+    backgroundColor:  `${colors.bg.primary}CC`,
+    borderRadius:     10,
+    paddingHorizontal: 10,
+    paddingVertical:   8,
+    borderWidth:      1,
+    borderColor:      `${colors.teal.bright}22`,
   },
   cardPreview: {
     fontFamily: fonts.latin,
     fontSize:   11,
-    color:      colors.text.muted,
-    textAlign:  'center',
+    color:      colors.text.secondary,
     lineHeight: 16,
   },
 
-  // Bottom hint
+  cardArrow: {
+    color:    colors.teal.bright,
+    fontSize: 18,
+    flexShrink: 0,
+  },
+
   hint: {
+    fontFamily: fonts.arabic,
+    fontSize:   13,
+    color:      colors.text.muted,
+    textAlign:  'center',
+    lineHeight: 22,
+  },
+  hintFr: {
     fontFamily: fonts.latin,
     fontSize:   11,
     color:      colors.text.muted,
     textAlign:  'center',
-    marginTop:  24,
-    lineHeight: 18,
+    marginTop:  2,
   },
 });

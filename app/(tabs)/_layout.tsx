@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { Tabs } from 'expo-router';
 import { useEffect } from 'react';
-import { Text, View, type ColorValue } from 'react-native';
+import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Reanimated, {
   useAnimatedStyle,
@@ -11,10 +11,11 @@ import Reanimated, {
 import { tabPress } from '@/lib/animations';
 
 import { colors } from '@/constants/colors';
+import { AppIcon, type IconName } from '@/components/ui/Icon';
 
 // ─── Animated tab icon — squash & stretch on press + active pill ──────────────
 
-function TabIcon({ emoji, focused }: { emoji: string; focused: boolean }) {
+function TabIcon({ name, focused }: { name: IconName; focused: boolean }) {
   const scale = useSharedValue(1);
   const pill  = useSharedValue(0);
 
@@ -53,7 +54,12 @@ function TabIcon({ emoji, focused }: { emoji: string; focused: boolean }) {
         ]}
       />
       <Reanimated.View style={iconStyle}>
-        <Text style={{ fontSize: 21, opacity: focused ? 1 : 0.45 }}>{emoji}</Text>
+        <AppIcon
+          name={name}
+          size={24}
+          color={focused ? colors.teal.bright : colors.text.muted}
+          opacity={focused ? 1 : 0.7}
+        />
       </Reanimated.View>
     </View>
   );
@@ -86,42 +92,42 @@ export default function TabsLayout() {
         name="home"
         options={{
           tabBarLabel: t('nav.home'),
-          tabBarIcon: ({ focused }) => <TabIcon emoji="🏠" focused={focused} />,
+          tabBarIcon: ({ focused }) => <TabIcon name="home" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="quran"
         options={{
           tabBarLabel: t('nav.quran'),
-          tabBarIcon: ({ focused }) => <TabIcon emoji="📖" focused={focused} />,
+          tabBarIcon: ({ focused }) => <TabIcon name="quran" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="qibla"
         options={{
           tabBarLabel: t('nav.qibla'),
-          tabBarIcon: ({ focused }) => <TabIcon emoji="🧭" focused={focused} />,
+          tabBarIcon: ({ focused }) => <TabIcon name="qibla" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="adhkar"
         options={{
           tabBarLabel: t('nav.adhkar'),
-          tabBarIcon: ({ focused }) => <TabIcon emoji="📿" focused={focused} />,
+          tabBarIcon: ({ focused }) => <TabIcon name="adhkar" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="tracker"
         options={{
           tabBarLabel: t('nav.tracker'),
-          tabBarIcon: ({ focused }) => <TabIcon emoji="📊" focused={focused} />,
+          tabBarIcon: ({ focused }) => <TabIcon name="tracker" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="more"
         options={{
           tabBarLabel: t('nav.more'),
-          tabBarIcon: ({ focused }) => <TabIcon emoji="⋯" focused={focused} />,
+          tabBarIcon: ({ focused }) => <TabIcon name="more" focused={focused} />,
         }}
       />
     </Tabs>

@@ -27,6 +27,7 @@ import Svg, {
 
 import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
+import { AppIcon } from '@/components/ui/Icon';
 
 const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
 
@@ -146,7 +147,7 @@ function PrayerHeroCardBase({
           pressed && { transform: [{ scale: 0.95 }], opacity: 0.85 },
         ]}
       >
-        <Text style={{ fontSize: 13 }}>{athanOn ? '🔔' : '🔕'}</Text>
+        <AppIcon name={athanOn ? 'bell' : 'bellOff'} size={13} color={athanOn ? colors.teal.bright : colors.text.secondary} />
         <Text style={[styles.athanText, athanOn && { color: colors.teal.bright }]}>
           {athanLabel}
         </Text>

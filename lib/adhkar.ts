@@ -1,3 +1,5 @@
+import type { IconName } from '@/components/ui/Icon';
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface Dhikr {
@@ -14,7 +16,7 @@ export interface AdhkarCategory {
   id: string;
   nameAr: string;
   nameFr: string;
-  icon: string;
+  iconName: IconName;
   color: string;
   adhkar: Dhikr[];
 }
@@ -776,7 +778,7 @@ export const ADHKAR_CATEGORIES: AdhkarCategory[] = [
     id: 'morning',
     nameAr: 'أذكار الصباح',
     nameFr: 'Invocations du matin',
-    icon: '🌅',
+    iconName: 'sunrise',
     color: '#F59E0B',
     adhkar: morning,
   },
@@ -784,7 +786,7 @@ export const ADHKAR_CATEGORIES: AdhkarCategory[] = [
     id: 'evening',
     nameAr: 'أذكار المساء',
     nameFr: 'Invocations du soir',
-    icon: '🌙',
+    iconName: 'sunset',
     color: '#6366F1',
     adhkar: evening,
   },
@@ -792,7 +794,7 @@ export const ADHKAR_CATEGORIES: AdhkarCategory[] = [
     id: 'after_prayer',
     nameAr: 'أذكار بعد الصلاة',
     nameFr: 'Après la prière',
-    icon: '🤲',
+    iconName: 'adhkar',
     color: '#20B2AA',
     adhkar: afterPrayer,
   },
@@ -800,7 +802,7 @@ export const ADHKAR_CATEGORIES: AdhkarCategory[] = [
     id: 'sleep',
     nameAr: 'أذكار النوم',
     nameFr: 'Invocations du coucher',
-    icon: '😴',
+    iconName: 'moon',
     color: '#1E3A8A',
     adhkar: sleep,
   },
@@ -808,7 +810,7 @@ export const ADHKAR_CATEGORIES: AdhkarCategory[] = [
     id: 'waking',
     nameAr: 'أذكار الاستيقاظ',
     nameFr: 'Invocations du réveil',
-    icon: '☀️',
+    iconName: 'sun',
     color: '#F97316',
     adhkar: waking,
   },
@@ -816,7 +818,7 @@ export const ADHKAR_CATEGORIES: AdhkarCategory[] = [
     id: 'misc',
     nameAr: 'أدعية متنوعة',
     nameFr: 'Invocations diverses',
-    icon: '📿',
+    iconName: 'sparkle',
     color: '#C9A84C',
     adhkar: miscDuas,
   },

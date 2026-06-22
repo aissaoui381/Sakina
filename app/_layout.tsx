@@ -1,23 +1,31 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ClerkProvider, useAuth } from '@clerk/clerk-expo';
 import { ConvexReactClient, useConvexAuth, useMutation } from 'convex/react';
 import { ConvexProviderWithClerk } from 'convex/react-clerk';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { I18nextProvider } from 'react-i18next';
 
 import i18n from '@/lib/i18n';
 import { tokenCache } from '@/lib/tokenCache';
+// Side-effect import: defines the headless reschedule task at module-eval time
+// so the OS can resolve it when it wakes us in the background.
+import { registerRescheduleTask } from '@/lib/backgroundReschedule';
 import { useAthan } from '@/hooks/useAthan';
 import { AthanOverlay } from '@/components/AthanOverlay';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { OfflineBanner, useNetworkStatus } from '@/components/OfflineBanner';
 import { api } from '@/convex/_generated/api';
-import { colors } from '@/constants/colors';
 import { useAppStore } from '@/stores/useAppStore';
+import { useTheme } from '@/hooks/useTheme';
 import { useSettingsStore } from '@/stores/useSettingsStore';
+
+// Keep the splash screen visible while fonts load and we check onboarding status.
+void SplashScreen.preventAutoHideAsync();
 
 const convexUrl = process.env.EXPO_PUBLIC_CONVEX_URL ?? '';
 const convex = new ConvexReactClient(convexUrl, { unsavedChangesWarning: false });
@@ -31,7 +39,28 @@ export default function RootLayout() {
     Inter:         require('../assets/fonts/Inter.ttf'),
   });
 
-  if (!fontsLoaded) return null;
+  const [isBootstrapped, setIsBootstrapped]         = useState(false);
+  const [initiallyOnboarded, setInitiallyOnboarded] = useState(false);
+
+  // Bootstrap: check onboarding flag from AsyncStorage before revealing the app.
+  // Only runs after fonts are ready so we never flash an unstyled screen.
+  useEffect(() => {
+    if (!fontsLoaded) return;
+    async function bootstrap() {
+      try {
+        const val = await AsyncStorage.getItem('hasCompletedOnboarding');
+        setInitiallyOnboarded(val === 'true');
+      } catch {
+        // AsyncStorage unavailable — treat as first launch
+      } finally {
+        setIsBootstrapped(true);
+        void SplashScreen.hideAsync();
+      }
+    }
+    void bootstrap();
+  }, [fontsLoaded]);
+
+  if (!isBootstrapped) return null;
 
   return (
     <ErrorBoundary>
@@ -40,12 +69,31 @@ export default function RootLayout() {
           <I18nextProvider i18n={i18n}>
             <StatusBar style="light" />
             <UserSync />
-            <AthanProvider />
+            <AthanProvider initiallyOnboarded={initiallyOnboarded} />
           </I18nextProvider>
         </ConvexProviderWithClerk>
       </ClerkProvider>
     </ErrorBoundary>
   );
+}
+
+/**
+ * One-shot navigation gate — fires once on mount using the pre-checked
+ * AsyncStorage value. No Zustand hydration flicker: RootLayout blocks
+ * rendering until bootstrap is complete, so initiallyOnboarded is final.
+ */
+function NavigationGate({ initiallyOnboarded }: { initiallyOnboarded: boolean }) {
+  const hasNavigated = useRef(false);
+
+  useEffect(() => {
+    if (hasNavigated.current) return;
+    hasNavigated.current = true;
+    router.replace((initiallyOnboarded ? '/(tabs)/home' : '/onboarding') as never);
+  // initiallyOnboarded is already final when this mounts — no re-run needed
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return null;
 }
 
 /**
@@ -55,23 +103,21 @@ export default function RootLayout() {
  */
 function UserSync() {
   const { isAuthenticated } = useConvexAuth();
-  const upsertUser = useMutation(api.users.upsertUser);
-  const language   = useAppStore((s) => s.language);
-  const theme      = useAppStore((s) => s.theme);
-  const onboarding = useAppStore((s) => s.onboarding);
+  const upsertUser   = useMutation(api.users.upsertUser);
+  const language     = useAppStore((s) => s.language);
+  const theme        = useAppStore((s) => s.theme);
+  const onboarding   = useAppStore((s) => s.onboarding);
   const athanSoundId = useSettingsStore((s) => s.athanSoundId);
-  const syncedRef  = useRef(false);
+  const syncedRef    = useRef(false);
 
   useEffect(() => {
     if (!isAuthenticated || syncedRef.current) return;
     const { country, city, latitude, longitude, calculationMethod, madhab } = onboarding;
-    // Only sync once onboarding has produced a complete profile.
     if (!country || !city || latitude == null || longitude == null || !calculationMethod || !madhab) {
       return;
     }
 
     syncedRef.current = true;
-    // App supports Fusha ('ar'); the user record accepts ar-DZ|ar-MA|fr|en.
     const langMap: Record<string, 'ar-DZ' | 'ar-MA' | 'fr' | 'en'> = {
       'ar-DZ': 'ar-DZ',
       'ar-MA': 'ar-MA',
@@ -87,7 +133,7 @@ function UserSync() {
       city,
       latitude,
       longitude,
-      theme,
+      theme: (theme === 'green' ? 'dark' : theme) as 'dark' | 'light',
       athanSoundId: athanSoundId ?? 'makkah',
     }).catch((e) => {
       syncedRef.current = false;
@@ -98,17 +144,30 @@ function UserSync() {
   return null;
 }
 
-function AthanProvider() {
-  const { athanState, dismissAthan, initNotifications, scheduleAthanNotifications } =
+function AthanProvider({ initiallyOnboarded }: { initiallyOnboarded: boolean }) {
+  const { athanState, dismissAthan, initNotifications, scheduleAthanNotifications, permissionGranted } =
     useAthan();
   const { isOnline } = useNetworkStatus();
+  const colors = useTheme();
 
+  // Step 1: request notification permission on mount
   useEffect(() => {
-    initNotifications().then((granted) => {
-      if (granted) void scheduleAthanNotifications();
-    });
+    void initNotifications();
+  // initNotifications is stable (useCallback with [] deps)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Step 2: schedule once permission is confirmed — avoids the race where
+  // scheduleAthanNotifications captured permissionGranted=false in the
+  // initial render and returned early without scheduling anything
+  useEffect(() => {
+    if (!permissionGranted) return;
+    void scheduleAthanNotifications();
+    // Backstop: register the daily background reschedule so the rolling 7-day
+    // window keeps extending even if the app isn't opened for a week.
+    void registerRescheduleTask();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [permissionGranted]);
 
   return (
     // On web the app renders inside a centered phone-width frame (430px max) so
@@ -130,6 +189,8 @@ function AthanProvider() {
             : null),
         }}
       >
+        <NavigationGate initiallyOnboarded={initiallyOnboarded} />
+
         <Stack
           screenOptions={{
             headerShown:  false,

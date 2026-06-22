@@ -5,7 +5,9 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { PrayerName } from '@/lib/prayerTimes';
 
 export type TimeFormat = '12h' | '24h';
-export type CompassDialStyle = 'classic' | 'minimal' | 'geometric';
+export type CompassDialStyle   = 'classic' | 'minimal' | 'geometric';
+export type AthanGlowColor    = 'teal' | 'gold' | 'green' | 'purple';
+export type AthanTextAnimation = 'fade' | 'slide';
 
 const ALL_PRAYERS: PrayerName[] = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
@@ -46,6 +48,11 @@ interface SettingsState {
   readingReminderEnabled: boolean;
   readingReminderTime:   string;
 
+  // Athan screen customization
+  athanGlowColor:      AthanGlowColor;
+  athanAutoDismissSec: number;
+  athanTextAnimation:  AthanTextAnimation;
+
   // Setters
   setMasterAthanEnabled:     (v: boolean) => void;
   setPrayerAthanEnabled:     (prayer: PrayerName, v: boolean) => void;
@@ -59,6 +66,9 @@ interface SettingsState {
   setTimeFormat:             (f: TimeFormat) => void;
   setArabicFontSize:         (size: number) => void;
   setCompassDialStyle:       (style: CompassDialStyle) => void;
+  setAthanGlowColor:         (c: AthanGlowColor) => void;
+  setAthanAutoDismissSec:    (s: number) => void;
+  setAthanTextAnimation:     (a: AthanTextAnimation) => void;
   setAdhkarMorningEnabled:   (v: boolean) => void;
   setAdhkarMorningTime:      (t: string) => void;
   setAdhkarEveningEnabled:   (v: boolean) => void;
@@ -83,7 +93,10 @@ export const useSettingsStore = create<SettingsState>()(
       showSunrise:           false,
       timeFormat:            '24h',
       arabicFontSize:        22,
-      compassDialStyle:      'classic',
+      compassDialStyle:      'minimal',
+      athanGlowColor:        'teal',
+      athanAutoDismissSec:   0,
+      athanTextAnimation:    'fade',
       adhkarMorningEnabled:  true,
       adhkarMorningTime:     '05:30',
       adhkarEveningEnabled:  true,
@@ -109,6 +122,9 @@ export const useSettingsStore = create<SettingsState>()(
       setTimeFormat:             (timeFormat) => set({ timeFormat }),
       setArabicFontSize:         (arabicFontSize) => set({ arabicFontSize }),
       setCompassDialStyle:       (compassDialStyle) => set({ compassDialStyle }),
+      setAthanGlowColor:         (athanGlowColor) => set({ athanGlowColor }),
+      setAthanAutoDismissSec:    (athanAutoDismissSec) => set({ athanAutoDismissSec }),
+      setAthanTextAnimation:     (athanTextAnimation) => set({ athanTextAnimation }),
       setAdhkarMorningEnabled:   (adhkarMorningEnabled) => set({ adhkarMorningEnabled }),
       setAdhkarMorningTime:      (adhkarMorningTime) => set({ adhkarMorningTime }),
       setAdhkarEveningEnabled:   (adhkarEveningEnabled) => set({ adhkarEveningEnabled }),

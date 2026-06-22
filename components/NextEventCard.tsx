@@ -1,8 +1,6 @@
 /**
- * NextEventCard — compact countdown to the next Islamic occasion
- * (Ramadan, the two Eids, Ashura, Mawlid…). A staple of top Muslim apps.
- *
- * Pure offline data from lib/islamicCalendar. Language-driven, taps → calendar.
+ * HijriCalendarCard — shows today's Hijri date, taps through to the
+ * Islamic calendar screen. Replaces the broken event countdown.
  */
 
 import { router } from 'expo-router';
@@ -11,45 +9,55 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
-import { getUpcomingEvents } from '@/lib/islamicCalendar';
+import { AppIcon } from '@/components/ui/Icon';
+import {
+  gregorianToHijri,
+  HIJRI_MONTHS_AR,
+  HIJRI_MONTHS_FR,
+} from '@/lib/islamicCalendar';
 
 interface NextEventCardProps {
   isFr: boolean;
-  /** "باقي" / "il reste" */
   remainingLabel: string;
-  /** "يوم" / "jours" */
   daysLabel: string;
-  /** "اليوم" / "aujourd'hui" — shown when daysUntil === 0 */
   todayLabel: string;
 }
 
-function NextEventCardBase({ isFr, remainingLabel, daysLabel, todayLabel }: NextEventCardProps) {
-  const event = useMemo(() => getUpcomingEvents(1)[0], []);
-  if (!event) return null;
+function NextEventCardBase({ isFr }: NextEventCardProps) {
+  const hijri = useMemo(() => {
+    const now = new Date();
+    return gregorianToHijri(
+      now.getFullYear(),
+      now.getMonth() + 1,
+      now.getDate(),
+    );
+  }, []);
 
-  const name = isFr ? event.nameFr : event.nameAr;
-  const countText =
-    event.daysUntil === 0
-      ? todayLabel
-      : `${remainingLabel} ${event.daysUntil} ${daysLabel}`;
+  const monthName = isFr
+    ? HIJRI_MONTHS_FR[hijri.month - 1]
+    : HIJRI_MONTHS_AR[hijri.month - 1];
+
+  const dateStr = isFr
+    ? `${hijri.day} ${monthName} ${hijri.year} H`
+    : `${hijri.day} ${monthName} ${hijri.year} هـ`;
+
+  const title = isFr ? 'Calendrier Islamique' : 'التقويم الهجري';
 
   return (
     <Pressable
       onPress={() => router.push('/(tabs)/more/calendar' as never)}
       style={({ pressed }) => [
         styles.card,
-        { borderColor: `${event.color}55` },
         pressed && { transform: [{ scale: 0.98 }], opacity: 0.9 },
       ]}
     >
-      {/* Icon medallion */}
-      <View style={[styles.iconWrap, { backgroundColor: `${event.color}22`, borderColor: `${event.color}66` }]}>
-        <Text style={{ fontSize: 22 }}>{event.icon}</Text>
+      <View style={styles.iconWrap}>
+        <AppIcon name="calendar" size={22} color={colors.gold} />
       </View>
 
-      <View style={{ flex: 1 }}>
-        <Text style={styles.name} numberOfLines={1}>{name}</Text>
-        <Text style={[styles.count, { color: event.color }]}>{countText}</Text>
+      <View style={styles.textBlock}>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.date}>{dateStr}</Text>
       </View>
 
       <Text style={styles.chevron}>›</Text>
@@ -70,13 +78,44 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: colors.bg.card,
     borderWidth: 1,
+    borderColor: `${colors.teal.bright}33`,
   },
   iconWrap: {
-    width: 44, height: 44, borderRadius: 14,
-    alignItems: 'center', justifyContent: 'center',
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: `${colors.teal.bright}18`,
     borderWidth: 1,
+    borderColor: `${colors.teal.bright}44`,
   },
-  name:  { fontFamily: fonts.arabic, fontSize: 16, color: colors.text.arabic, lineHeight: 26 },
-  count: { fontFamily: fonts.arabic, fontSize: 13, lineHeight: 22, marginTop: 1 },
-  chevron: { fontSize: 22, color: colors.text.muted },
+  icon: {
+    fontSize: 22,
+  },
+  textBlock: {
+    flex: 1,
+  },
+  title: {
+    fontFamily: fonts.arabic,
+    fontSize: 14,
+    color: colors.text.secondary,
+    lineHeight: 22,
+    textAlign: 'right',
+    writingDirection: 'rtl',
+  },
+  date: {
+    fontFamily: fonts.arabic,
+    fontSize: 17,
+    color: colors.text.arabic,
+    lineHeight: 28,
+    fontWeight: '600',
+    textAlign: 'right',
+    writingDirection: 'rtl',
+    marginTop: 2,
+  },
+  chevron: {
+    fontSize: 22,
+    color: colors.text.muted,
+  },
 });

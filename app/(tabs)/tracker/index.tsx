@@ -18,9 +18,12 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { memo, useCallback, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { colors } from '@/constants/colors';
+import { type AppColors } from '@/constants/colors';
+import { useTheme } from '@/hooks/useTheme';
+import { AppIcon, type IconName } from '@/components/ui/Icon';
 import {
   PRAYERS,
   useTracker,
@@ -41,12 +44,14 @@ const PRAYER_FULL: Record<PrayerName, string> = {
   fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء',
 };
 
-const STATUS_COLOR: Record<PrayerStatus, string> = {
-  on_time:     colors.prayer.onTime,
-  congregation: colors.teal.bright,
-  late:        colors.prayer.late,
-  missed:      colors.prayer.missed,
-};
+function makeStatusColor(c: AppColors): Record<PrayerStatus, string> {
+  return {
+    on_time:      c.prayer.onTime,
+    congregation: c.teal.bright,
+    late:         c.prayer.late,
+    missed:       c.prayer.missed,
+  };
+}
 
 const STATUS_FILL: Record<PrayerStatus, boolean> = {
   on_time: true, congregation: true, late: true, missed: false,
@@ -54,21 +59,24 @@ const STATUS_FILL: Record<PrayerStatus, boolean> = {
 
 // ─── Log Prayer Modal ─────────────────────────────────────────────────────────
 
-interface LogOption { status: PrayerStatus; label: string; icon: string; }
+interface LogOption { status: PrayerStatus; label: string; icon: IconName; }
 const LOG_OPTIONS: LogOption[] = [
-  { status: 'on_time',      label: 'في وقتها',  icon: '✓'  },
-  { status: 'congregation', label: 'جماعة',      icon: '🕌' },
-  { status: 'late',         label: 'قضاء',       icon: '⏱' },
-  { status: 'missed',       label: 'فاتتني',     icon: '✗'  },
+  { status: 'on_time',      label: 'في وقتها',  icon: 'check'        },
+  { status: 'congregation', label: 'جماعة',      icon: 'congregation' },
+  { status: 'late',         label: 'قضاء',       icon: 'clock'        },
+  { status: 'missed',       label: 'فاتتني',     icon: 'close'        },
 ];
 
 interface LogModalProps {
   prayer: PrayerName | null;
   onSelect: (prayer: PrayerName, status: PrayerStatus) => void;
   onClose: () => void;
+  colors: AppColors;
+  styles: ReturnType<typeof makeStyles>;
 }
 
-function LogModal({ prayer, onSelect, onClose }: LogModalProps) {
+function LogModal({ prayer, onSelect, onClose, colors, styles }: LogModalProps) {
+  const STATUS_COLOR = makeStatusColor(colors);
   return (
     <Modal
       visible={prayer !== null}
@@ -98,7 +106,7 @@ function LogModal({ prayer, onSelect, onClose }: LogModalProps) {
                   }
                 }}
               >
-                <Text style={styles.logOptionIcon}>{opt.icon}</Text>
+                <AppIcon name={opt.icon} size={22} color={STATUS_COLOR[opt.status]} />
                 <Text style={[styles.logOptionLabel, { color: STATUS_COLOR[opt.status] }]}>
                   {opt.label}
                 </Text>
@@ -114,13 +122,14 @@ function LogModal({ prayer, onSelect, onClose }: LogModalProps) {
 // ─── Prayer circle ────────────────────────────────────────────────────────────
 
 interface PrayerCircleProps {
-
   name: PrayerName;
   status: PrayerStatus | undefined;
   onPress: () => void;
+  colors: AppColors;
+  styles: ReturnType<typeof makeStyles>;
 }
 
-const PrayerCircle = memo(function PrayerCircle({ name, status, onPress }: PrayerCircleProps) {
+const PrayerCircle = memo(function PrayerCircle({ name, status, onPress, colors, styles }: PrayerCircleProps) {
   const scale = useSharedValue(1);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
@@ -132,6 +141,7 @@ const PrayerCircle = memo(function PrayerCircle({ name, status, onPress }: Praye
     onPress();
   };
 
+  const STATUS_COLOR = makeStatusColor(colors);
   const fill    = status ? STATUS_FILL[status] : false;
   const c       = status ? STATUS_COLOR[status] : colors.prayer.future;
 
@@ -159,9 +169,11 @@ const PrayerCircle = memo(function PrayerCircle({ name, status, onPress }: Praye
 interface TodaySectionProps {
   logs: Partial<Record<PrayerName, PrayerStatus>>;
   onTapPrayer: (name: PrayerName) => void;
+  colors: AppColors;
+  styles: ReturnType<typeof makeStyles>;
 }
 
-function TodaySection({ logs, onTapPrayer }: TodaySectionProps) {
+function TodaySection({ logs, onTapPrayer, colors, styles }: TodaySectionProps) {
   const logged = PRAYERS.filter((p) => logs[p]).length;
   const good   = PRAYERS.filter(
     (p) => logs[p] === 'on_time' || logs[p] === 'congregation',
@@ -172,7 +184,7 @@ function TodaySection({ logs, onTapPrayer }: TodaySectionProps) {
       <Text style={styles.sectionTitle}>اليوم</Text>
       <View style={styles.circlesRow}>
         {PRAYERS.map((p) => (
-          <PrayerCircle key={p} name={p} status={logs[p]} onPress={() => onTapPrayer(p)} />
+          <PrayerCircle key={p} name={p} status={logs[p]} onPress={() => onTapPrayer(p)} colors={colors} styles={styles} />
         ))}
       </View>
       <Text style={styles.todaySummaryText}>
@@ -185,11 +197,12 @@ function TodaySection({ logs, onTapPrayer }: TodaySectionProps) {
 
 // ─── Section 2: Streak ───────────────────────────────────────────────────────
 
-function StreakSection({ streak, longest }: { streak: number; longest: number }) {
+function StreakSection({ streak, longest, styles }: { streak: number; longest: number; styles: ReturnType<typeof makeStyles> }) {
+  const c = useTheme();
   return (
     <View style={[styles.section, styles.sectionRow]}>
       <View style={styles.streakMain}>
-        <Text style={styles.streakFlame}>🔥</Text>
+        <AppIcon name="streak" size={32} color={c.gold} fill={`${c.gold}33`} />
         <View>
           <Text style={styles.streakNumber}>{streak}</Text>
           <Text style={styles.streakLabel}>أيام متتالية</Text>
@@ -205,7 +218,8 @@ function StreakSection({ streak, longest }: { streak: number; longest: number })
 
 // ─── Section 3: Weekly grid ───────────────────────────────────────────────────
 
-function GridCell({ status }: { status: PrayerStatus | undefined }) {
+function GridCell({ status, colors, styles }: { status: PrayerStatus | undefined; colors: AppColors; styles: ReturnType<typeof makeStyles> }) {
+  const STATUS_COLOR = makeStatusColor(colors);
   if (!status) {
     return <View style={[styles.gridCell, styles.gridCellEmpty]} />;
   }
@@ -223,7 +237,7 @@ function GridCell({ status }: { status: PrayerStatus | undefined }) {
   );
 }
 
-function WeeklyGrid({ weeklyData }: { weeklyData: DayData[] }) {
+function WeeklyGrid({ weeklyData, colors, styles }: { weeklyData: DayData[]; colors: AppColors; styles: ReturnType<typeof makeStyles> }) {
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>الأسبوع</Text>
@@ -248,7 +262,7 @@ function WeeklyGrid({ weeklyData }: { weeklyData: DayData[] }) {
           <View key={prayer} style={styles.gridRow}>
             <Text style={styles.gridPrayerLabel}>{PRAYER_LABELS[prayer]}</Text>
             {weeklyData.map((day, i) => (
-              <GridCell key={i} status={day.logs[prayer]} />
+              <GridCell key={i} status={day.logs[prayer]} colors={colors} styles={styles} />
             ))}
           </View>
         ))}
@@ -273,22 +287,25 @@ function WeeklyGrid({ weeklyData }: { weeklyData: DayData[] }) {
 
 // ─── Section 4: Stats row ─────────────────────────────────────────────────────
 
-function StatsRow({ stats }: { stats: MonthlyStats }) {
-  const cards = [
-    { value: `${stats.onTimePercent}%`, label: 'في الوقت هذا الشهر', icon: '📈' },
-    { value: String(stats.congregationCount), label: 'صلاة جماعة',     icon: '🕌' },
-    { value: String(stats.totalLogged),       label: 'إجمالي مسجّل',    icon: '📊' },
+function StatsRow({ stats, styles }: { stats: MonthlyStats; styles: ReturnType<typeof makeStyles> }) {
+  const theme = useTheme();
+  const cards: { value: string; label: string; icon: IconName }[] = [
+    { value: `${stats.onTimePercent}%`,        label: 'في الوقت هذا الشهر', icon: 'trending'     },
+    { value: String(stats.congregationCount),  label: 'صلاة جماعة',          icon: 'congregation' },
+    { value: String(stats.totalLogged),        label: 'إجمالي مسجّل',         icon: 'tracker'      },
   ];
 
   return (
     <View style={styles.sectionNoCard}>
       <Text style={styles.sectionTitle}>إحصائيات</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statsScroll}>
-        {cards.map((c) => (
-          <View key={c.label} style={styles.statCard}>
-            <Text style={styles.statIcon}>{c.icon}</Text>
-            <Text style={styles.statValue}>{c.value}</Text>
-            <Text style={styles.statLabel}>{c.label}</Text>
+        {cards.map((card) => (
+          <View key={card.label} style={styles.statCard}>
+            <View style={styles.statIconWrap}>
+              <AppIcon name={card.icon} size={20} color={theme.teal.bright} />
+            </View>
+            <Text style={styles.statValue}>{card.value}</Text>
+            <Text style={styles.statLabel}>{card.label}</Text>
           </View>
         ))}
       </ScrollView>
@@ -306,9 +323,11 @@ interface QuranGoalProps {
   goal: ReadingGoal | null;
   onSetGoal: (n: number) => void;
   onAddPages: (n: number) => void;
+  colors: AppColors;
+  styles: ReturnType<typeof makeStyles>;
 }
 
-function QuranGoalCard({ goal, onSetGoal, onAddPages }: QuranGoalProps) {
+function QuranGoalCard({ goal, onSetGoal, onAddPages, colors, styles }: QuranGoalProps) {
   const [modalVisible, setModalVisible] = useState(false);
   const [inputVal, setInputVal]   = useState('');
   const [addVal,   setAddVal]     = useState('');
@@ -339,7 +358,10 @@ function QuranGoalCard({ goal, onSetGoal, onAddPages }: QuranGoalProps) {
             </View>
           </View>
           <View style={styles.goalInfo}>
-            <Text style={styles.goalStreakNum}>🔖 {goal.streak} يوم</Text>
+            <View style={styles.goalStreakRow}>
+              <AppIcon name="bookmark" size={15} color={colors.gold} />
+              <Text style={styles.goalStreakNum}>{goal.streak} يوم</Text>
+            </View>
             <Text style={styles.goalStreakLabel}>قراءة متواصلة</Text>
             <Pressable
               style={styles.addPagesBtn}
@@ -417,9 +439,11 @@ interface FastingProps {
   fastingToday: boolean;
   fastingMonth: Record<string, boolean>;
   onToggle: () => void;
+  colors: AppColors;
+  styles: ReturnType<typeof makeStyles>;
 }
 
-function FastingSection({ fastingToday, fastingMonth, onToggle }: FastingProps) {
+function FastingSection({ fastingToday, fastingMonth, onToggle, colors, styles }: FastingProps) {
   const now         = new Date();
   const year        = now.getFullYear();
   const monthPad    = String(now.getMonth() + 1).padStart(2, '0');
@@ -449,7 +473,8 @@ function FastingSection({ fastingToday, fastingMonth, onToggle }: FastingProps) 
         style={[styles.fastToggle, fastingToday && styles.fastToggleActive]}
         onPress={onToggle}
       >
-        <Text style={styles.fastToggleIcon}>{fastingToday ? '🌙' : '☀️'}</Text>
+        <AppIcon name={fastingToday ? 'moon' : 'sun'} size={24} color={fastingToday ? colors.teal.bright : colors.text.secondary} />
+
         <View style={styles.fastToggleText}>
           <Text style={[styles.fastToggleTitle, fastingToday && { color: colors.teal.bright }]}>
             {fastingToday ? 'أنت صائم اليوم' : 'هل صمت اليوم؟'}
@@ -499,9 +524,98 @@ function FastingSection({ fastingToday, fastingMonth, onToggle }: FastingProps) 
   );
 }
 
+// ─── Section 7: Motivational card ────────────────────────────────────────────
+
+function MotivationalCard({ logs, colors, styles }: { logs: Partial<Record<PrayerName, PrayerStatus>>; colors: AppColors; styles: ReturnType<typeof makeStyles> }) {
+  const good = PRAYERS.filter(
+    (p) => logs[p] === 'on_time' || logs[p] === 'congregation',
+  ).length;
+
+  let icon: IconName;
+  let msg: string;
+  let accentColor: string;
+
+  if (good === 5) {
+    icon = 'star';     msg = 'ماشاء الله — صلّيت الكل اليوم!'; accentColor = colors.prayer.onTime;
+  } else if (good >= 3) {
+    icon = 'trending'; msg = `${5 - good} صلوات باقيين — واصل يا خوي`; accentColor = colors.prayer.late;
+  } else if (good === 0) {
+    icon = 'sunrise';  msg = 'الفجر بوابة النجاح — ابدأ اليوم'; accentColor = colors.teal.bright;
+  } else {
+    icon = 'sparkle';  msg = `${good} من 5 — أحسن من إيمس`; accentColor = colors.teal.bright;
+  }
+
+  return (
+    <View style={[styles.motivCard, { borderColor: accentColor }]}>
+      <AppIcon name={icon} size={24} color={accentColor} />
+      <Text style={[styles.motivMsg, { color: accentColor }]}>{msg}</Text>
+    </View>
+  );
+}
+
+// ─── Section 8: Daily habits ──────────────────────────────────────────────────
+
+const DAILY_HABITS: { id: string; label: string; icon: IconName }[] = [
+  { id: 'duha',     label: 'صلاة الضحى',    icon: 'sunrise' },
+  { id: 'morning',  label: 'أذكار الصباح',   icon: 'sun'     },
+  { id: 'evening',  label: 'أذكار المساء',   icon: 'sunset'  },
+  { id: 'quran',    label: 'قراءة القرآن',   icon: 'reading' },
+  { id: 'tasbih',   label: 'تسبيح / استغفار', icon: 'adhkar'  },
+];
+
+function DailyHabitsSection({ styles }: { styles: ReturnType<typeof makeStyles> }) {
+  const c = useTheme();
+  const todayKey = `habits_${new Date().toISOString().split('T')[0]}`;
+  const [done, setDone] = useState<Record<string, boolean>>({});
+  const loaded = useRef(false);
+
+  useEffect(() => {
+    if (loaded.current) return;
+    loaded.current = true;
+    void AsyncStorage.getItem(todayKey).then((val) => {
+      if (val) setDone(JSON.parse(val) as Record<string, boolean>);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const toggle = useCallback(async (id: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const next = { ...done, [id]: !done[id] };
+    setDone(next);
+    await AsyncStorage.setItem(todayKey, JSON.stringify(next));
+  }, [done, todayKey]);
+
+  const doneCount = DAILY_HABITS.filter((h) => done[h.id]).length;
+
+  return (
+    <View style={styles.section}>
+      <View style={styles.habitsHeader}>
+        <Text style={styles.sectionTitle}>عادات اليوم</Text>
+        <Text style={styles.habitsDoneCount}>{doneCount}/{DAILY_HABITS.length}</Text>
+      </View>
+      {DAILY_HABITS.map((h) => (
+        <Pressable key={h.id} style={styles.habitRow} onPress={() => void toggle(h.id)}>
+          <View style={styles.habitIcon}>
+            <AppIcon name={h.icon} size={20} color={done[h.id] ? c.text.muted : c.text.secondary} />
+          </View>
+          <Text style={[styles.habitLabel, done[h.id] && styles.habitLabelDone]}>
+            {h.label}
+          </Text>
+          <View style={[styles.habitCheck, done[h.id] && styles.habitCheckDone]}>
+            {done[h.id] && <AppIcon name="check" size={13} color="#fff" strokeWidth={3} />}
+          </View>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function TrackerScreen() {
+  const colors = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   // Pass userId here once Clerk auth is wired: useTracker(convexUserId)
   const tracker = useTracker();
   const [logPrayer, setLogPrayer] = useState<PrayerName | null>(null);
@@ -545,24 +659,33 @@ export default function TrackerScreen() {
         <TodaySection
           logs={tracker.todayLogs}
           onTapPrayer={handleTapPrayer}
+          colors={colors}
+          styles={styles}
         />
+        <MotivationalCard logs={tracker.todayLogs} colors={colors} styles={styles} />
         <StreakSection
           streak={tracker.streak}
           longest={tracker.longestStreak}
+          styles={styles}
         />
         {tracker.weeklyData.length > 0 && (
-          <WeeklyGrid weeklyData={tracker.weeklyData} />
+          <WeeklyGrid weeklyData={tracker.weeklyData} colors={colors} styles={styles} />
         )}
-        <StatsRow stats={tracker.monthlyStats} />
+        <StatsRow stats={tracker.monthlyStats} styles={styles} />
         <QuranGoalCard
           goal={tracker.readingGoal}
           onSetGoal={(n) => void tracker.updateGoal(n)}
           onAddPages={(n) => void tracker.addPages(n)}
+          colors={colors}
+          styles={styles}
         />
+        <DailyHabitsSection styles={styles} />
         <FastingSection
           fastingToday={tracker.fastingToday}
           fastingMonth={tracker.fastingMonth}
           onToggle={() => void tracker.toggleFasting()}
+          colors={colors}
+          styles={styles}
         />
         <View style={styles.bottomPad} />
       </ScrollView>
@@ -571,6 +694,8 @@ export default function TrackerScreen() {
         prayer={logPrayer}
         onSelect={(p, s) => void handleLogSelect(p, s)}
         onClose={() => setLogPrayer(null)}
+        colors={colors}
+        styles={styles}
       />
     </SafeAreaView>
   );
@@ -578,10 +703,10 @@ export default function TrackerScreen() {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+function makeStyles(c: AppColors) { return StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.bg.primary,
+    backgroundColor: c.bg.primary,
   },
   loadingCenter: {
     flex: 1,
@@ -594,13 +719,13 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   headerTitle: {
-    color: colors.text.primary,
+    color: c.text.primary,
     fontFamily: 'Amiri',
     fontSize: 26,
     fontWeight: 'bold',
   },
   headerDate: {
-    color: colors.text.muted,
+    color: c.text.muted,
     fontFamily: 'Amiri',
     fontSize: 13,
     marginTop: 2,
@@ -612,10 +737,10 @@ const styles = StyleSheet.create({
 
   // Shared section wrapper
   section: {
-    backgroundColor: colors.bg.card,
+    backgroundColor: c.bg.card,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: c.border,
     padding: 16,
     marginBottom: 12,
   },
@@ -626,7 +751,7 @@ const styles = StyleSheet.create({
   },
   sectionNoCard: { marginBottom: 12 },
   sectionTitle: {
-    color: colors.text.secondary,
+    color: c.text.secondary,
     fontFamily: 'Amiri',
     fontSize: 13,
     marginBottom: 12,
@@ -653,7 +778,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   todaySummaryText: {
-    color: colors.text.secondary,
+    color: c.text.secondary,
     fontFamily: 'Amiri',
     fontSize: 14,
     textAlign: 'center',
@@ -667,26 +792,26 @@ const styles = StyleSheet.create({
   },
   streakFlame: { fontSize: 36 },
   streakNumber: {
-    color: colors.text.primary,
+    color: c.text.primary,
     fontFamily: 'Inter',
     fontSize: 32,
     fontWeight: 'bold',
     lineHeight: 36,
   },
   streakLabel: {
-    color: colors.text.secondary,
+    color: c.text.secondary,
     fontFamily: 'Amiri',
     fontSize: 13,
   },
   streakRecord: { alignItems: 'center' },
   streakRecordNum: {
-    color: colors.gold,
+    color: c.gold,
     fontFamily: 'Inter',
     fontSize: 22,
     fontWeight: 'bold',
   },
   streakRecordLabel: {
-    color: colors.text.muted,
+    color: c.text.muted,
     fontFamily: 'Amiri',
     fontSize: 12,
   },
@@ -701,20 +826,20 @@ const styles = StyleSheet.create({
   gridRowLabel: { width: 28 },
   gridPrayerLabel: {
     width: 28,
-    color: colors.text.muted,
+    color: c.text.muted,
     fontFamily: 'Amiri',
     fontSize: 11,
     textAlign: 'right',
   },
   gridDayLabel: {
     flex: 1,
-    color: colors.text.muted,
+    color: c.text.muted,
     fontFamily: 'Amiri',
     fontSize: 12,
     textAlign: 'center',
   },
   gridDayLabelToday: {
-    color: colors.teal.bright,
+    color: c.teal.bright,
     fontWeight: 'bold',
   },
   gridCell: {
@@ -723,9 +848,9 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   gridCellEmpty: {
-    backgroundColor: colors.bg.primary,
+    backgroundColor: c.bg.primary,
     borderWidth: 1,
-    borderColor: `${colors.text.muted}33`,
+    borderColor: `${c.text.muted}33`,
   },
   legend: {
     flexDirection: 'row',
@@ -744,7 +869,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   legendLabel: {
-    color: colors.text.muted,
+    color: c.text.muted,
     fontFamily: 'Amiri',
     fontSize: 10,
   },
@@ -755,23 +880,23 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   statCard: {
-    backgroundColor: colors.bg.card,
+    backgroundColor: c.bg.card,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: c.border,
     padding: 16,
     alignItems: 'center',
     width: 130,
   },
-  statIcon: { fontSize: 24, marginBottom: 6 },
+  statIconWrap: { marginBottom: 6, alignItems: 'center' },
   statValue: {
-    color: colors.teal.bright,
+    color: c.teal.bright,
     fontFamily: 'Inter',
     fontSize: 22,
     fontWeight: 'bold',
   },
   statLabel: {
-    color: colors.text.muted,
+    color: c.text.muted,
     fontFamily: 'Amiri',
     fontSize: 12,
     textAlign: 'center',
@@ -795,53 +920,54 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   goalPages: {
-    color: colors.teal.bright,
+    color: c.teal.bright,
     fontFamily: 'Inter',
     fontSize: 20,
     fontWeight: 'bold',
   },
   goalTarget: {
-    color: colors.text.muted,
+    color: c.text.muted,
     fontFamily: 'Inter',
     fontSize: 13,
   },
   goalInfo: { flex: 1, gap: 4 },
+  goalStreakRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   goalStreakNum: {
-    color: colors.text.primary,
+    color: c.text.primary,
     fontFamily: 'Amiri',
     fontSize: 16,
   },
   goalStreakLabel: {
-    color: colors.text.muted,
+    color: c.text.muted,
     fontFamily: 'Amiri',
     fontSize: 12,
   },
   addPagesBtn: {
     marginTop: 8,
-    backgroundColor: `${colors.teal.bright}18`,
+    backgroundColor: `${c.teal.bright}18`,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 6,
     alignSelf: 'flex-start',
   },
   addPagesBtnText: {
-    color: colors.teal.bright,
+    color: c.teal.bright,
     fontFamily: 'Amiri',
     fontSize: 13,
   },
   setGoalBtn: {
-    backgroundColor: `${colors.teal.bright}18`,
+    backgroundColor: `${c.teal.bright}18`,
     borderRadius: 10,
     paddingVertical: 12,
     alignItems: 'center',
   },
   setGoalBtnText: {
-    color: colors.teal.bright,
+    color: c.teal.bright,
     fontFamily: 'Amiri',
     fontSize: 16,
   },
   goalModalLabel: {
-    color: colors.text.secondary,
+    color: c.text.secondary,
     fontFamily: 'Amiri',
     fontSize: 14,
     textAlign: 'right',
@@ -855,11 +981,11 @@ const styles = StyleSheet.create({
   },
   goalInput: {
     flex: 1,
-    backgroundColor: colors.bg.input,
+    backgroundColor: c.bg.input,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: colors.border,
-    color: colors.text.primary,
+    borderColor: c.border,
+    color: c.text.primary,
     fontFamily: 'Inter',
     fontSize: 16,
     paddingHorizontal: 14,
@@ -867,13 +993,13 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   goalConfirmBtn: {
-    backgroundColor: colors.teal.DEFAULT,
+    backgroundColor: c.teal.DEFAULT,
     borderRadius: 10,
     paddingHorizontal: 18,
     justifyContent: 'center',
   },
   goalConfirmText: {
-    color: colors.teal.bright,
+    color: c.teal.bright,
     fontFamily: 'Amiri',
     fontSize: 15,
     fontWeight: 'bold',
@@ -883,27 +1009,27 @@ const styles = StyleSheet.create({
   fastToggle: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.bg.primary,
+    backgroundColor: c.bg.primary,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: c.border,
     padding: 12,
     marginBottom: 14,
     gap: 10,
   },
   fastToggleActive: {
-    borderColor: `${colors.teal.bright}55`,
-    backgroundColor: `${colors.teal.bright}0A`,
+    borderColor: `${c.teal.bright}55`,
+    backgroundColor: `${c.teal.bright}0A`,
   },
   fastToggleIcon: { fontSize: 24 },
   fastToggleText: { flex: 1 },
   fastToggleTitle: {
-    color: colors.text.primary,
+    color: c.text.primary,
     fontFamily: 'Amiri',
     fontSize: 16,
   },
   fastStreak: {
-    color: colors.text.muted,
+    color: c.text.muted,
     fontFamily: 'Amiri',
     fontSize: 12,
     marginTop: 2,
@@ -912,25 +1038,25 @@ const styles = StyleSheet.create({
     width: 46,
     height: 26,
     borderRadius: 13,
-    backgroundColor: colors.bg.cardHover,
+    backgroundColor: c.bg.cardHover,
     padding: 3,
     justifyContent: 'center',
   },
   fastToggleSwitchOn: {
-    backgroundColor: colors.teal.DEFAULT,
+    backgroundColor: c.teal.DEFAULT,
   },
   fastToggleKnob: {
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: colors.text.muted,
+    backgroundColor: c.text.muted,
   },
   fastToggleKnobOn: {
-    backgroundColor: colors.teal.bright,
+    backgroundColor: c.teal.bright,
     alignSelf: 'flex-end',
   },
   fastMonthLabel: {
-    color: colors.text.secondary,
+    color: c.text.secondary,
     fontFamily: 'Amiri',
     fontSize: 13,
     textAlign: 'center',
@@ -939,40 +1065,113 @@ const styles = StyleSheet.create({
   fastCalendar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 5,
+    gap: 6,
     justifyContent: 'flex-start',
   },
   fastDay: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 32,
+    height: 32,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: `${colors.text.muted}33`,
+    borderColor: `${c.text.muted}22`,
   },
   fastDayFasted: {
-    backgroundColor: `${colors.teal.bright}20`,
-    borderColor: colors.teal.bright,
+    backgroundColor: `${c.teal.bright}20`,
+    borderColor: c.teal.bright,
   },
   fastDayToday: {
-    borderColor: colors.gold,
+    borderColor: c.gold,
     borderWidth: 2,
   },
   fastDayFuture: {
     opacity: 0.3,
   },
   fastDayNum: {
-    color: colors.text.secondary,
+    color: c.text.secondary,
     fontFamily: 'Inter',
     fontSize: 11,
   },
   fastDayNumFasted: {
-    color: colors.teal.bright,
+    color: c.teal.bright,
     fontWeight: 'bold',
   },
   fastDayNumFuture: {
-    color: colors.text.muted,
+    color: c.text.muted,
+  },
+
+  // Motivational card
+  motivCard: {
+    flexDirection:   'row',
+    alignItems:      'center',
+    backgroundColor: c.bg.card,
+    borderRadius:    14,
+    borderWidth:     1.5,
+    padding:         14,
+    marginBottom:    12,
+    gap:             10,
+  },
+  motivIcon: { fontSize: 24 },
+  motivMsg: {
+    flex:       1,
+    fontFamily: 'Amiri',
+    fontSize:   16,
+    textAlign:  'right',
+    lineHeight: 26,
+  },
+
+  // Daily habits
+  habitsHeader: {
+    flexDirection:  'row',
+    justifyContent: 'space-between',
+    alignItems:     'center',
+    marginBottom:   12,
+  },
+  habitsDoneCount: {
+    color:      c.teal.bright,
+    fontFamily: 'Inter',
+    fontSize:   13,
+    fontWeight: 'bold',
+  },
+  habitRow: {
+    flexDirection:   'row',
+    alignItems:      'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: `${c.border}88`,
+    gap: 10,
+  },
+  habitIcon: { width: 28, alignItems: 'center' },
+  habitLabel: {
+    flex:       1,
+    color:      c.text.secondary,
+    fontFamily: 'Amiri',
+    fontSize:   15,
+    textAlign:  'right',
+    lineHeight: 24,
+  },
+  habitLabelDone: {
+    color:              c.text.muted,
+    textDecorationLine: 'line-through',
+  },
+  habitCheck: {
+    width:           24,
+    height:          24,
+    borderRadius:    12,
+    borderWidth:     1.5,
+    borderColor:     c.border,
+    alignItems:      'center',
+    justifyContent:  'center',
+  },
+  habitCheckDone: {
+    backgroundColor: c.teal.bright,
+    borderColor:     c.teal.bright,
+  },
+  habitCheckMark: {
+    color:      '#fff',
+    fontSize:   13,
+    fontWeight: 'bold',
   },
 
   // Log modal / bottom sheet
@@ -982,7 +1181,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: colors.bg.card,
+    backgroundColor: c.bg.card,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingTop: 12,
@@ -991,13 +1190,13 @@ const styles = StyleSheet.create({
   sheetHandle: {
     width: 40,
     height: 4,
-    backgroundColor: colors.border,
+    backgroundColor: c.border,
     borderRadius: 2,
     alignSelf: 'center',
     marginBottom: 12,
   },
   sheetTitle: {
-    color: colors.text.arabic,
+    color: c.text.arabic,
     fontFamily: 'Amiri',
     fontSize: 20,
     fontWeight: 'bold',
@@ -1023,4 +1222,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: 'bold',
   },
-});
+}); }

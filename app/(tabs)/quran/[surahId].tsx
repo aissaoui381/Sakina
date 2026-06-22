@@ -14,6 +14,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '@/constants/colors';
+import { AppIcon, type IconName } from '@/components/ui/Icon';
 import { fonts } from '@/constants/fonts';
 import { useSurah, useQuranProgress, useQuranBookmarks } from '@/hooks/useQuran';
 import { useQuranAudio } from '@/hooks/useQuranAudio';
@@ -293,7 +294,7 @@ const AyahBlock = memo(function AyahBlock({
             {verse.verse_number}
           </Text>
         </View>
-        {bookmarked && <Text style={{ fontSize: 12 }}>🔖</Text>}
+        {bookmarked && <AppIcon name="bookmark" size={13} color={colors.gold} fill={colors.gold} />}
         <Text style={styles.verseKey}>{verse.verse_key}</Text>
       </View>
 
@@ -437,11 +438,11 @@ function AyahActionSheet({
     }
   }, [open, slideAnim]);
 
-  const ACTIONS = [
-    { emoji: '▶️', label: 'تشغيل من هنا',        onPress: onPlay },
-    { emoji: bm ? '🔖' : '🔖', label: bm ? 'إزالة من المفضلة' : 'إضافة للمفضلة', onPress: onBookmark },
-    { emoji: '🔗', label: 'مشاركة',               onPress: onShare },
-  ] as const;
+  const ACTIONS: { icon: IconName; label: string; onPress: () => void }[] = [
+    { icon: 'play',     label: 'تشغيل من هنا',                              onPress: onPlay },
+    { icon: 'bookmark', label: bm ? 'إزالة من المفضلة' : 'إضافة للمفضلة', onPress: onBookmark },
+    { icon: 'share',    label: 'مشاركة',                                    onPress: onShare },
+  ];
 
   return (
     <Modal
@@ -478,7 +479,9 @@ function AyahActionSheet({
                   pressed && styles.sheetActionPressed,
                 ]}
               >
-                <Text style={{ fontSize: 20, marginLeft: 8 }}>{action.emoji}</Text>
+                <View style={{ marginLeft: 8 }}>
+                  <AppIcon name={action.icon} size={20} color={colors.teal.bright} />
+                </View>
                 <Text style={styles.sheetActionText}>{action.label}</Text>
               </Pressable>
             ))}

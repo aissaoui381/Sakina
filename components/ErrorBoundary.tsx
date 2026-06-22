@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
+import { AppIcon } from '@/components/ui/Icon';
 
 interface Props {
   children: React.ReactNode;
@@ -39,7 +40,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
       return (
         <View style={styles.container}>
-          <Text style={styles.emoji}>🌙</Text>
+          <AppIcon name="moon" size={52} color={colors.teal.bright} strokeWidth={1.25} />
           <Text style={styles.title}>حدث خطأ</Text>
           <Text style={styles.subtitle}>Quelque chose s'est mal passé</Text>
           {__DEV__ && (

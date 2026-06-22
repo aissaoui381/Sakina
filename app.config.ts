@@ -32,7 +32,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'ACCESS_COARSE_LOCATION',
       'RECEIVE_BOOT_COMPLETED',
       'VIBRATE',
+      // SCHEDULE_EXACT_ALARM covers API 31–32; on API 33+ it's revocable and not
+      // auto-granted. USE_EXACT_ALARM is auto-granted for alarm-clock-class apps
+      // (prayer reminders qualify) and is what keeps exact athan alarms firing on
+      // Android 14+. Requires the Play Console "exact alarm" use-case declaration.
       'SCHEDULE_EXACT_ALARM',
+      'USE_EXACT_ALARM',
+      // Reliability: let the device wake to fire the exact athan alarm, show the
+      // full-screen athan over the lock screen, post on Android 13+, and keep the
+      // playback service alive while the athan sounds.
+      'WAKE_LOCK',
+      'USE_FULL_SCREEN_INTENT',
+      'POST_NOTIFICATIONS',
+      'FOREGROUND_SERVICE',
     ],
   },
   web: {
@@ -41,6 +53,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   plugins: [
     'expo-router',
+    // Midnight/boot backstop: re-extends the rolling 7-day athan schedule even
+    // if the user hasn't opened the app in a week. See lib/backgroundReschedule.ts.
+    'expo-background-task',
     [
       'expo-splash-screen',
       {

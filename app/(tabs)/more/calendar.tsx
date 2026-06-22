@@ -12,8 +12,13 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Reanimated, {
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
 
 import { colors } from '@/constants/colors';
+import { AppIcon } from '@/components/ui/Icon';
 import { fonts } from '@/constants/fonts';
 import { usePrayerTimes } from '@/hooks/usePrayerTimes';
 import {
@@ -35,6 +40,12 @@ import {
   type EventWithDates,
 } from '@/lib/islamicCalendar';
 import { formatCountdown } from '@/lib/prayerTimes';
+import {
+  entryFadeUp,
+  pressIn,
+  pressOut,
+  staggerDelay,
+} from '@/lib/animations';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -141,7 +152,9 @@ function RamadanBanner({ day }: { day: number }) {
   return (
     <View style={styles.ramadanBanner}>
       <View style={styles.ramadanTop}>
-        <Text style={styles.ramadanIcon}>🌙</Text>
+        <View style={styles.ramadanIcon}>
+          <AppIcon name="moon" size={26} color={colors.gold} />
+        </View>
         <View>
           <Text style={styles.ramadanTitle}>رمضان المبارك</Text>
           <Text style={styles.ramadanDay}>اليوم {day} من رمضان</Text>
@@ -151,7 +164,7 @@ function RamadanBanner({ day }: { day: number }) {
           onPress={toggleFasting}
         >
           <Text style={styles.fastToggleText}>
-            {fastingToday ? '✓ صائم' : 'سجّل صومك'}
+            {fastingToday ? 'صائم' : 'سجّل صومك'}
           </Text>
         </Pressable>
       </View>
@@ -232,6 +245,15 @@ function CalendarView() {
   const [gYear,  setGYear]      = useState(now.getFullYear());
   const [gMonth, setGMonth]     = useState(now.getMonth() + 1);
 
+  const calOpacity = useSharedValue(0);
+  const calTy      = useSharedValue(20);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { entryFadeUp(calOpacity, calTy, 0); }, []);
+  const calStyle   = useAnimatedStyle(() => ({
+    opacity:   calOpacity.value,
+    transform: [{ translateY: calTy.value }],
+  }));
+
   const days = useMemo<CalendarDay[]>(() =>
     primary === 'hijri'
       ? getHijriMonthDays(hYear, hMonth)
@@ -273,7 +295,7 @@ function CalendarView() {
     : `${GREG_MONTHS_FR[gMonth - 1]} ${gYear}`;
 
   return (
-    <View style={styles.calView}>
+    <Reanimated.View style={[styles.calView, calStyle]}>
       {ramadan.isRamadan && <RamadanBanner day={ramadan.dayInRamadan} />}
 
       {/* Month nav */}
@@ -335,7 +357,7 @@ function CalendarView() {
         <LegendItem color={`${colors.teal.bright}55`} label="رمضان" />
         <LegendItem color={colors.gold}          label="مناسبة" />
       </View>
-    </View>
+    </Reanimated.View>
   );
 }
 
@@ -345,6 +367,82 @@ function LegendItem({ color, label }: { color: string; label: string }) {
       <View style={[styles.legendDot, { backgroundColor: color }]} />
       <Text style={styles.legendLabel}>{label}</Text>
     </View>
+  );
+}
+
+// ─── Animated event card ─────────────────────────────────────────────────────
+
+interface AnimatedEventCardProps {
+  ev:         EventWithDates;
+  index:      number;
+  reminderOn: boolean;
+  onToggle:   (key: string) => void;
+}
+
+function AnimatedEventCard({ ev, index, reminderOn, onToggle }: AnimatedEventCardProps) {
+  const opacity    = useSharedValue(0);
+  const translateY = useSharedValue(24);
+  const bellScale  = useSharedValue(1);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { entryFadeUp(opacity, translateY, staggerDelay(index, 55)); }, []);
+
+  const cardStyle = useAnimatedStyle(() => ({
+    opacity:   opacity.value,
+    transform: [{ translateY: translateY.value }],
+  }));
+  const bellAnim = useAnimatedStyle(() => ({
+    transform: [{ scale: bellScale.value }],
+  }));
+
+  const isToday = ev.daysUntil === 0;
+  const isSoon  = ev.daysUntil <= 7;
+
+  return (
+    <Reanimated.View
+      style={[styles.eventCard, { borderLeftColor: ev.color, borderLeftWidth: 3 }, cardStyle]}
+    >
+      <View style={styles.eventTop}>
+        <View style={styles.eventIcon}>
+          <AppIcon name={ev.icon} size={22} color={ev.color} />
+        </View>
+        <View style={styles.eventInfo}>
+          <Text style={styles.eventNameAr}>{ev.nameAr}</Text>
+          <Text style={styles.eventNameFr}>{ev.nameFr}</Text>
+        </View>
+        <Reanimated.View style={bellAnim}>
+          <Pressable
+            onPress={() => onToggle(ev.key)}
+            onPressIn={() => pressIn(bellScale)}
+            onPressOut={() => pressOut(bellScale)}
+            style={[styles.bellBtn, reminderOn && styles.bellBtnOn]}
+            hitSlop={10}
+          >
+            <AppIcon name={reminderOn ? 'bell' : 'bellOff'} size={18} color={reminderOn ? colors.teal.bright : colors.text.muted} />
+          </Pressable>
+        </Reanimated.View>
+      </View>
+
+      <View style={styles.eventDates}>
+        <View style={styles.eventDateItem}>
+          <Text style={styles.eventDateLabel}>هجري</Text>
+          <Text style={styles.eventDateVal}>
+            {hijriDateString(ev.hijriYear, ev.hijriMonth, ev.hijriDay)}
+          </Text>
+        </View>
+        <View style={styles.eventDateItem}>
+          <Text style={styles.eventDateLabel}>ميلادي</Text>
+          <Text style={styles.eventDateVal}>
+            {formatGregorianDate(ev.gregYear, ev.gregMonth, ev.gregDay)}
+          </Text>
+        </View>
+        <View style={[styles.daysChip, isToday && styles.daysChipToday, isSoon && !isToday && styles.daysChipSoon]}>
+          <Text style={[styles.daysChipText, (isToday || isSoon) && { color: '#fff' }]}>
+            {isToday ? 'اليوم' : `${ev.daysUntil} يوم`}
+          </Text>
+        </View>
+      </View>
+    </Reanimated.View>
   );
 }
 
@@ -373,53 +471,15 @@ function EventsView() {
   return (
     <ScrollView style={styles.eventsScroll} showsVerticalScrollIndicator={false}>
       <Text style={styles.eventsHeading}>المناسبات القادمة</Text>
-      {events.map((ev) => {
-        const reminderOn = !!reminders[ev.key];
-        const isToday    = ev.daysUntil === 0;
-        const isSoon     = ev.daysUntil <= 7;
-
-        return (
-          <View key={`${ev.key}_${ev.hijriYear}`} style={[
-            styles.eventCard,
-            { borderLeftColor: ev.color, borderLeftWidth: 3 },
-          ]}>
-            <View style={styles.eventTop}>
-              <Text style={styles.eventIcon}>{ev.icon}</Text>
-              <View style={styles.eventInfo}>
-                <Text style={styles.eventNameAr}>{ev.nameAr}</Text>
-                <Text style={styles.eventNameFr}>{ev.nameFr}</Text>
-              </View>
-              <Pressable
-                onPress={() => void toggleReminder(ev.key)}
-                style={[styles.bellBtn, reminderOn && styles.bellBtnOn]}
-                hitSlop={10}
-              >
-                <Text style={{ fontSize: 18 }}>{reminderOn ? '🔔' : '🔕'}</Text>
-              </Pressable>
-            </View>
-
-            <View style={styles.eventDates}>
-              <View style={styles.eventDateItem}>
-                <Text style={styles.eventDateLabel}>هجري</Text>
-                <Text style={styles.eventDateVal}>
-                  {hijriDateString(ev.hijriYear, ev.hijriMonth, ev.hijriDay)}
-                </Text>
-              </View>
-              <View style={styles.eventDateItem}>
-                <Text style={styles.eventDateLabel}>ميلادي</Text>
-                <Text style={styles.eventDateVal}>
-                  {formatGregorianDate(ev.gregYear, ev.gregMonth, ev.gregDay)}
-                </Text>
-              </View>
-              <View style={[styles.daysChip, isToday && styles.daysChipToday, isSoon && !isToday && styles.daysChipSoon]}>
-                <Text style={[styles.daysChipText, (isToday || isSoon) && { color: '#fff' }]}>
-                  {isToday ? 'اليوم' : `${ev.daysUntil} يوم`}
-                </Text>
-              </View>
-            </View>
-          </View>
-        );
-      })}
+      {events.map((ev, i) => (
+        <AnimatedEventCard
+          key={`${ev.key}_${ev.hijriYear}`}
+          ev={ev}
+          index={i}
+          reminderOn={!!reminders[ev.key]}
+          onToggle={toggleReminder}
+        />
+      ))}
       <View style={{ height: 40 }} />
     </ScrollView>
   );
@@ -439,6 +499,16 @@ function ConverterView() {
   const [gM, setGM] = useState('');
   const [gD, setGD] = useState('');
   const [gResult, setGResult] = useState('');
+
+  const c1O = useSharedValue(0);  const c1Ty = useSharedValue(20);
+  const c2O = useSharedValue(0);  const c2Ty = useSharedValue(20);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    entryFadeUp(c1O, c1Ty, 0);
+    entryFadeUp(c2O, c2Ty, staggerDelay(1, 100));
+  }, []);
+  const convCard1Style = useAnimatedStyle(() => ({ opacity: c1O.value, transform: [{ translateY: c1Ty.value }] }));
+  const convCard2Style = useAnimatedStyle(() => ({ opacity: c2O.value, transform: [{ translateY: c2Ty.value }] }));
 
   // Live Hijri → Gregorian
   useEffect(() => {
@@ -491,7 +561,7 @@ function ConverterView() {
   return (
     <ScrollView style={styles.convScroll} showsVerticalScrollIndicator={false}>
       {/* Hijri → Greg */}
-      <View style={styles.convCard}>
+      <Reanimated.View style={[styles.convCard, convCard1Style]}>
         <Text style={styles.convCardTitle}>هجري ← ميلادي</Text>
         <View style={styles.convRow}>
           <ConvInput label="السنة" value={hY} onChange={setHY} maxLen={4} placeholder="1446" />
@@ -504,10 +574,10 @@ function ConverterView() {
             <Text style={styles.convResultText}>{hResult}</Text>
           </View>
         )}
-      </View>
+      </Reanimated.View>
 
       {/* Greg → Hijri */}
-      <View style={styles.convCard}>
+      <Reanimated.View style={[styles.convCard, convCard2Style]}>
         <Text style={styles.convCardTitle}>ميلادي ← هجري</Text>
         <View style={styles.convRow}>
           <ConvInput label="السنة" value={gY} onChange={setGY} maxLen={4} placeholder="2025" />
@@ -520,7 +590,7 @@ function ConverterView() {
             <Text style={styles.convResultText}>{gResult}</Text>
           </View>
         )}
-      </View>
+      </Reanimated.View>
 
       <View style={{ height: 40 }} />
     </ScrollView>
@@ -660,7 +730,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     justifyContent: 'space-between',
   },
-  ramadanIcon: { fontSize: 28 },
+  ramadanIcon: { alignItems: 'center', justifyContent: 'center' },
   ramadanTitle: {
     fontFamily: fonts.arabic,
     fontSize:   18,
@@ -910,7 +980,7 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 10,
   },
-  eventIcon: { fontSize: 24 },
+  eventIcon: { width: 28, alignItems: 'center', justifyContent: 'center' },
   eventInfo: { flex: 1 },
   eventNameAr: {
     fontFamily: fonts.arabic,

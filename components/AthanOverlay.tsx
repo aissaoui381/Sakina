@@ -30,8 +30,11 @@ const PRAYER_LABEL: Record<PrayerName, string> = {
 // ─── Component ─────────────────────────────────────────────────────────────────
 
 interface AthanOverlayProps {
-  prayer: PrayerName;
-  onDismiss: () => void;
+  prayer:          PrayerName;
+  onDismiss:       () => void;
+  glowColor?:      string;
+  autoDismissSec?: number;
+  textAnimation?:  'fade' | 'slide';
 }
 
 /**
@@ -39,9 +42,10 @@ interface AthanOverlayProps {
  * Audio is managed by the caller (useAthan hook); this component is pure UI.
  * Calls onDismiss once the fade-out animation finishes.
  */
-export function AthanOverlay({ prayer, onDismiss }: AthanOverlayProps) {
+export function AthanOverlay({ prayer, onDismiss, glowColor, autoDismissSec, textAnimation = 'fade' }: AthanOverlayProps) {
   const insets        = useSafeAreaInsets();
   const dismissingRef = useRef(false);
+  const effectiveGlow = glowColor ?? colors.teal.bright;
 
   // Live clock — HH:MM, updates every second
   const [time, setTime] = useState(() => formatHHMM(new Date()));
@@ -57,13 +61,17 @@ export function AthanOverlay({ prayer, onDismiss }: AthanOverlayProps) {
   const contentOpacity = useSharedValue(0);
   const contentScale   = useSharedValue(0.88);
   const glowScale      = useSharedValue(0.4);
+  const nameTY         = useSharedValue(textAnimation === 'slide' ? -40 : 0);
 
   useEffect(() => {
     bgOpacity.value      = withTiming(1, { duration: 450 });
     contentOpacity.value = withDelay(220, withTiming(1, { duration: 550 }));
     contentScale.value   = withDelay(220, withSpring(1, { damping: 15, stiffness: 90 }));
     glowScale.value      = withDelay(120, withSpring(1, { damping: 8, stiffness: 45 }));
-  }, [bgOpacity, contentOpacity, contentScale, glowScale]);
+    if (textAnimation === 'slide') {
+      nameTY.value = withDelay(220, withSpring(0, { damping: 14, stiffness: 70 }));
+    }
+  }, [bgOpacity, contentOpacity, contentScale, glowScale, nameTY, textAnimation]);
 
   // ── Dismiss with fade-out ───────────────────────────────────────────────────
 
@@ -80,6 +88,15 @@ export function AthanOverlay({ prayer, onDismiss }: AthanOverlayProps) {
     });
   }, [onDismiss, bgOpacity, contentOpacity, contentScale]);
 
+  // ── Auto-dismiss timer ─────────────────────────────────────────────────────
+
+  useEffect(() => {
+    if (!autoDismissSec || autoDismissSec <= 0) return;
+    // Start countdown after entry animations finish (~800 ms)
+    const id = setTimeout(handleDismiss, autoDismissSec * 1_000 + 800);
+    return () => clearTimeout(id);
+  }, [autoDismissSec, handleDismiss]);
+
   // ── Animated styles ─────────────────────────────────────────────────────────
 
   const bgStyle = useAnimatedStyle(() => ({
@@ -93,6 +110,10 @@ export function AthanOverlay({ prayer, onDismiss }: AthanOverlayProps) {
 
   const glowStyle = useAnimatedStyle(() => ({
     transform: [{ scale: glowScale.value }],
+  }));
+
+  const nameStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: nameTY.value }],
   }));
 
   const isFajr = prayer === 'fajr';
@@ -118,9 +139,9 @@ export function AthanOverlay({ prayer, onDismiss }: AthanOverlayProps) {
           style={[StyleSheet.absoluteFill, styles.glowContainer]}
           pointerEvents="none"
         >
-          <Reanimated.View style={[styles.glowOuter, glowStyle]} />
-          <View style={styles.glowMid} />
-          <View style={styles.glowInner} />
+          <Reanimated.View style={[styles.glowOuter, glowStyle, { backgroundColor: effectiveGlow }]} />
+          <View style={[styles.glowMid, { backgroundColor: effectiveGlow }]} />
+          <View style={[styles.glowInner, { backgroundColor: effectiveGlow }]} />
         </View>
 
         {/* Tap-anywhere-to-dismiss backdrop */}
@@ -132,7 +153,7 @@ export function AthanOverlay({ prayer, onDismiss }: AthanOverlayProps) {
           pointerEvents="box-none"
         >
           {/* ── Prayer name section ── */}
-          <View style={styles.nameSection} pointerEvents="none">
+          <Reanimated.View style={[styles.nameSection, nameStyle]} pointerEvents="none">
             <Text
               style={styles.prayerName}
               allowFontScaling={false}
@@ -145,10 +166,10 @@ export function AthanOverlay({ prayer, onDismiss }: AthanOverlayProps) {
                 الصلاة خير من النوم
               </Text>
             )}
-          </View>
+          </Reanimated.View>
 
           {/* ── Clock ── */}
-          <Text style={styles.clock} pointerEvents="none">
+          <Text style={[styles.clock, { color: effectiveGlow }]} pointerEvents="none">
             {time}
           </Text>
 
@@ -160,6 +181,7 @@ export function AthanOverlay({ prayer, onDismiss }: AthanOverlayProps) {
               onPress={handleDismiss}
               style={({ pressed }) => [
                 styles.stopButton,
+                { backgroundColor: effectiveGlow },
                 pressed && styles.stopButtonActive,
               ]}
             >

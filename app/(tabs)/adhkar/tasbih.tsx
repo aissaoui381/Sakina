@@ -1,15 +1,17 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import Animated, {
+import Reanimated, {
   Easing,
+  type SharedValue,
+  useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Line } from 'react-native-svg';
 import {
   Modal,
   Pressable,
@@ -19,107 +21,168 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { colors } from '@/constants/colors';
+import { type AppColors } from '@/constants/colors';
+import { useTheme } from '@/hooks/useTheme';
+import { AppIcon } from '@/components/ui/Icon';
+import { fonts } from '@/constants/fonts';
+
+// ─── Misbaha geometry ─────────────────────────────────────────────────────────
+// 33 beads on a circle. CY is shifted down 5px from SVG center to leave
+// more room at the top for the tassel decoration.
+
+const N_BEADS  = 33;
+const SVG_SIZE = 300;
+const CX       = 150;
+const CY       = 155;
+const RING_R   = 115;
+const BEAD_R   = 8;
+const IMAM_R   = 11;
+const IMAM_IDX = new Set([10, 21, 32]); // 11th, 22nd, 33rd beads (0-indexed)
+
+// Outer minimalist progress ring (animated stroke-dashoffset toward target)
+const PROG_R = RING_R + 22;
+const PROG_C = 2 * Math.PI * PROG_R;
+
+interface BeadDatum { x: number; y: number; isImam: boolean; r: number }
+
+const BEAD_DATA: BeadDatum[] = Array.from({ length: N_BEADS }, (_, i) => {
+  const angle = (i / N_BEADS) * 2 * Math.PI - Math.PI / 2;
+  return {
+    x: CX + RING_R * Math.cos(angle),
+    y: CY + RING_R * Math.sin(angle),
+    isImam: IMAM_IDX.has(i),
+    r: IMAM_IDX.has(i) ? IMAM_R : BEAD_R,
+  };
+});
+
+const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const TASBIH_KEY = 'tasbih_sessions_v1';
-const RING_R     = 120;
-const RING_SIZE  = (RING_R + 18) * 2;
-const CIRCUMFERENCE = 2 * Math.PI * RING_R;
-
-const TARGETS = [33, 99, 100, Infinity] as const;
-type Target = (typeof TARGETS)[number];
+const TARGETS    = [33, 99, 100, Infinity] as const;
+type Target      = (typeof TARGETS)[number];
 
 const DHIKR_OPTIONS = [
-  { text: 'سُبْحَانَ اللَّهِ',          label: 'سبحان الله',    defaultTarget: 33  },
-  { text: 'الْحَمْدُ لِلَّهِ',          label: 'الحمد لله',     defaultTarget: 33  },
-  { text: 'اللَّهُ أَكْبَرُ',           label: 'الله أكبر',     defaultTarget: 33  },
-  { text: 'لَا إِلَهَ إِلَّا اللَّهُ', label: 'لا إله إلا الله', defaultTarget: 100 },
-  { text: 'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ', label: 'الصلاة على النبي', defaultTarget: 100 },
-  { text: 'أَسْتَغْفِرُ اللَّهَ',       label: 'أستغفر الله',   defaultTarget: 100 },
+  { text: 'سُبْحَانَ اللَّهِ',                   label: 'سبحان الله',        defaultTarget: 33  },
+  { text: 'الْحَمْدُ لِلَّهِ',                   label: 'الحمد لله',          defaultTarget: 33  },
+  { text: 'اللَّهُ أَكْبَرُ',                    label: 'الله أكبر',          defaultTarget: 33  },
+  { text: 'لَا إِلَهَ إِلَّا اللَّهُ',           label: 'لا إله إلا الله',   defaultTarget: 100 },
+  { text: 'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ',   label: 'الصلاة على النبي',  defaultTarget: 100 },
+  { text: 'أَسْتَغْفِرُ اللَّهَ',                label: 'أستغفر الله',        defaultTarget: 100 },
 ] as const;
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
 interface TasbihSession {
-  dhikrText: string;
-  count: number;
-  target: number;
+  dhikrText:   string;
+  count:       number;
+  target:      number;
   completedAt: number;
 }
 
-// ─── Circular progress ring ───────────────────────────────────────────────────
+// ─── Misbaha ring SVG ─────────────────────────────────────────────────────────
 
-interface RingProps {
-  count: number;
-  target: Target;
+interface MisbahaRingProps {
+  count:        number;
+  pulseCX:      SharedValue<number>;
+  pulseCY:      SharedValue<number>;
+  pulseScale:   SharedValue<number>;
+  pulseOpacity: SharedValue<number>;
+  progress:     SharedValue<number>;
+  colors:       AppColors;
 }
 
-function CountRing({ count, target }: RingProps) {
-  const isInfinite = target === Infinity;
-  const cycles     = isInfinite ? 0 : Math.floor(count / target);
-  const position   = isInfinite ? count % 100 : count % target;
-  const max        = isInfinite ? 100 : target;
-  const progress   = max === 0 ? 0 : position / max;
-  const dashOffset = CIRCUMFERENCE * (1 - progress);
+function MisbahaRing({
+  count, pulseCX, pulseCY, pulseScale, pulseOpacity, progress, colors,
+}: MisbahaRingProps) {
+  const pos    = count % N_BEADS;
+  const allLit = pos === 0 && count > 0;
+
+  const pulseProps = useAnimatedProps(() => ({
+    cx:      pulseCX.value,
+    cy:      pulseCY.value,
+    r:       BEAD_R * 2.8 * pulseScale.value,
+    opacity: pulseOpacity.value,
+  }));
+
+  // Outer progress arc — fills smoothly as the count approaches the target
+  const progressProps = useAnimatedProps(() => ({
+    strokeDashoffset: PROG_C * (1 - progress.value),
+  }));
 
   return (
-    <Svg width={RING_SIZE} height={RING_SIZE}>
-      {/* Track */}
+    <Svg width={SVG_SIZE} height={SVG_SIZE}>
+      {/* Progress ring track */}
       <Circle
-        cx={RING_SIZE / 2} cy={RING_SIZE / 2} r={RING_R}
-        stroke={`${colors.teal.bright}18`}
-        strokeWidth={10}
-        fill="none"
+        cx={CX} cy={CY} r={PROG_R}
+        stroke={colors.border}
+        strokeWidth={2} fill="none"
       />
-      {/* Progress */}
-      {!isInfinite && (
-        <Circle
-          cx={RING_SIZE / 2} cy={RING_SIZE / 2} r={RING_R}
-          stroke={colors.teal.bright}
-          strokeWidth={10}
-          fill="none"
-          strokeDasharray={CIRCUMFERENCE}
-          strokeDashoffset={dashOffset}
-          strokeLinecap="round"
-          rotation={-90}
-          originX={RING_SIZE / 2}
-          originY={RING_SIZE / 2}
-        />
-      )}
-      {/* Cycle counter dots (up to 5) */}
-      {cycles > 0 && cycles <= 5 &&
-        Array.from({ length: cycles }).map((_, i) => {
-          const dotAngle = (i * 72 - 90) * (Math.PI / 180);
-          const dotR = RING_R + 14;
-          return (
-            <Circle
-              key={i}
-              cx={RING_SIZE / 2 + dotR * Math.cos(dotAngle)}
-              cy={RING_SIZE / 2 + dotR * Math.sin(dotAngle)}
-              r={4}
-              fill={colors.gold}
-            />
-          );
-        })
-      }
+      {/* Animated progress arc */}
+      <AnimatedCircle
+        cx={CX} cy={CY} r={PROG_R}
+        stroke={colors.teal.bright}
+        strokeWidth={2.5} fill="none"
+        strokeLinecap="round"
+        strokeDasharray={PROG_C}
+        animatedProps={progressProps}
+        rotation={-90}
+        originX={CX}
+        originY={CY}
+      />
+
+      {/* Thread */}
+      <Circle
+        cx={CX} cy={CY} r={RING_R}
+        stroke={`${colors.teal.bright}10`}
+        strokeWidth={3} fill="none"
+      />
+
+      {/* Beads */}
+      {BEAD_DATA.map((b, i) => {
+        const lit    = allLit || i < pos;
+        const fill   = b.isImam
+          ? (lit ? '#7B5115' : '#0C1820')
+          : (lit ? '#0F5A5A' : '#0A1828');
+        const stroke = b.isImam
+          ? (lit ? colors.gold         : '#243550')
+          : (lit ? colors.teal.bright  : '#1C3256');
+        return (
+          <Circle
+            key={i} cx={b.x} cy={b.y} r={b.r}
+            fill={fill} stroke={stroke} strokeWidth={1.5}
+          />
+        );
+      })}
+
+      {/* Tassel — decorative hanging above bead[0] at the top of the ring */}
+      <Line
+        x1={CX} y1={CY - RING_R - BEAD_R}
+        x2={CX} y2={CY - RING_R - BEAD_R - 8}
+        stroke={colors.gold} strokeWidth={1.5} opacity={0.5}
+      />
+      <Circle cx={CX} cy={CY - RING_R - BEAD_R - 12} r={4.5} fill={colors.gold} opacity={0.85} />
+      <Circle cx={CX} cy={CY - RING_R - BEAD_R - 20} r={3}   fill={colors.gold} opacity={0.6}  />
+      <Circle cx={CX} cy={CY - RING_R - BEAD_R - 26} r={1.8} fill={colors.gold} opacity={0.4}  />
+
+      {/* Ripple pulse on the last-tapped bead */}
+      <AnimatedCircle animatedProps={pulseProps} fill={colors.teal.bright} />
     </Svg>
   );
 }
 
-// ─── Dhikr selector modal ─────────────────────────────────────────────────────
+// ─── Dhikr selector ───────────────────────────────────────────────────────────
 
 interface SelectorProps {
-  visible: boolean;
+  visible:      boolean;
   currentIndex: number;
-  onSelect: (index: number) => void;
-  onClose: () => void;
+  onSelect:     (index: number) => void;
+  onClose:      () => void;
 }
 
-function DhikrSelector({ visible, currentIndex, onSelect, onClose }: SelectorProps) {
+function DhikrSelector({ visible, currentIndex, onSelect, onClose, styles }: SelectorProps & { styles: ReturnType<typeof makeStyles> }) {
+  const colorsRef = useTheme();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.modalBackdrop} onPress={onClose}>
@@ -134,9 +197,7 @@ function DhikrSelector({ visible, currentIndex, onSelect, onClose }: SelectorPro
                 onPress={() => { onSelect(i); onClose(); }}
               >
                 <Text style={styles.dhikrOptionText}>{d.label}</Text>
-                {i === currentIndex && (
-                  <Text style={styles.dhikrOptionCheck}>✓</Text>
-                )}
+                {i === currentIndex && <AppIcon name="check" size={18} color={colorsRef.teal.bright} strokeWidth={2.5} />}
               </Pressable>
             ))}
           </ScrollView>
@@ -146,19 +207,19 @@ function DhikrSelector({ visible, currentIndex, onSelect, onClose }: SelectorPro
   );
 }
 
-// ─── History modal ─────────────────────────────────────────────────────────────
+// ─── History modal ────────────────────────────────────────────────────────────
 
 interface HistoryProps {
-  visible: boolean;
+  visible:  boolean;
   sessions: TasbihSession[];
-  onClose: () => void;
+  onClose:  () => void;
 }
 
-function HistoryModal({ visible, sessions, onClose }: HistoryProps) {
+function HistoryModal({ visible, sessions, onClose, styles }: HistoryProps & { styles: ReturnType<typeof makeStyles> }) {
+  const today = new Date();
   const todaySessions = sessions.filter((s) => {
     const d = new Date(s.completedAt);
-    const t = new Date();
-    return d.getDate() === t.getDate() && d.getMonth() === t.getMonth();
+    return d.getDate() === today.getDate() && d.getMonth() === today.getMonth();
   });
   const todayTotal = todaySessions.reduce((acc, s) => acc + s.count, 0);
 
@@ -193,22 +254,39 @@ function HistoryModal({ visible, sessions, onClose }: HistoryProps) {
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function TasbihScreen() {
+  const colors = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const router = useRouter();
 
-  const [count, setCount] = useState(0);
-  const [dhikrIndex, setDhikrIndex] = useState(0);
-  const [target, setTarget] = useState<Target>(33);
+  const [count,        setCount]        = useState(0);
+  const [dhikrIndex,   setDhikrIndex]   = useState(0);
+  const [target,       setTarget]       = useState<Target>(33);
   const [showSelector, setShowSelector] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
-  const [sessions, setSessions] = useState<TasbihSession[]>([]);
+  const [showHistory,  setShowHistory]  = useState(false);
+  const [sessions,     setSessions]     = useState<TasbihSession[]>([]);
 
+  // Animation shared values
   const numberScale  = useSharedValue(1);
   const flashOpacity = useSharedValue(0);
-  const ringProgress = useSharedValue(0); // cosmetic, for glow effect
+  const pulseCX      = useSharedValue(BEAD_DATA[0]?.x ?? CX);
+  const pulseCY      = useSharedValue(BEAD_DATA[0]?.y ?? CY);
+  const pulseScale   = useSharedValue(0);
+  const pulseOpacity = useSharedValue(0);
+  const progress     = useSharedValue(0);
 
   const dhikr = DHIKR_OPTIONS[dhikrIndex];
 
-  // Load sessions from AsyncStorage
+  // Smoothly animate the outer progress ring toward the target fraction
+  useEffect(() => {
+    const frac =
+      target === Infinity
+        ? (count % N_BEADS) / N_BEADS
+        : count > 0 && count % target === 0
+          ? 1
+          : (count % target) / target;
+    progress.value = withTiming(frac, { duration: 280, easing: Easing.out(Easing.quad) });
+  }, [count, target, progress]);
+
   useEffect(() => {
     void AsyncStorage.getItem(TASBIH_KEY).then((raw) => {
       if (raw) setSessions(JSON.parse(raw) as TasbihSession[]);
@@ -218,39 +296,53 @@ export default function TasbihScreen() {
   const saveSession = useCallback(async (finalCount: number) => {
     if (finalCount === 0) return;
     const session: TasbihSession = {
-      dhikrText: dhikr.label,
-      count: finalCount,
-      target: target === Infinity ? 0 : target,
+      dhikrText:   dhikr.label,
+      count:       finalCount,
+      target:      target === Infinity ? 0 : target,
       completedAt: Date.now(),
     };
     const updated = [session, ...sessions].slice(0, 100);
     setSessions(updated);
     await AsyncStorage.setItem(TASBIH_KEY, JSON.stringify(updated));
-    // TODO: sync to Convex tasbihSessions when auth is set up
   }, [dhikr, target, sessions]);
 
   const handleTap = useCallback(() => {
     const newCount = count + 1;
+    const beadIdx  = (newCount - 1) % N_BEADS;
     setCount(newCount);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
-    // Disney squash & stretch: squash down → overshoot stretch → settle
-    numberScale.value = withSequence(
-      withTiming(0.88, { duration: 55, easing: Easing.out(Easing.quad) }),  // squash
-      withSpring(1.12, { damping: 9,  stiffness: 420, mass: 0.5 }),          // stretch
-      withSpring(1,    { damping: 13, stiffness: 300 }),                     // settle
+    // Aim pulse at the bead that just lit up
+    pulseCX.value = BEAD_DATA[beadIdx]?.x ?? CX;
+    pulseCY.value = BEAD_DATA[beadIdx]?.y ?? CY;
+
+    // Ripple: start at 0, expand & fade
+    pulseScale.value = withSequence(
+      withTiming(0,   { duration: 0 }),
+      withSpring(1,   { damping: 5, stiffness: 150, mass: 0.5 }),
+    );
+    pulseOpacity.value = withSequence(
+      withTiming(0.5, { duration: 0 }),
+      withTiming(0,   { duration: 600, easing: Easing.out(Easing.quad) }),
     );
 
-    // Handle target completion
-    if (target !== Infinity && newCount >= target) {
+    // Counter squash & stretch
+    numberScale.value = withSequence(
+      withTiming(0.88,  { duration: 55, easing: Easing.out(Easing.quad) }),
+      withSpring(1.12,  { damping: 9,  stiffness: 420, mass: 0.5 }),
+      withSpring(1,     { damping: 13, stiffness: 300 }),
+    );
+
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+    if (target !== Infinity && newCount % target === 0) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       flashOpacity.value = withSequence(
-        withTiming(0.35, { duration: 80 }),
-        withTiming(0,    { duration: 500, easing: Easing.out(Easing.quad) }),
+        withTiming(0.28, { duration: 80 }),
+        withTiming(0,    { duration: 700, easing: Easing.out(Easing.quad) }),
       );
       void saveSession(newCount);
     }
-  }, [count, target, numberScale, flashOpacity, saveSession]);
+  }, [count, target, pulseCX, pulseCY, pulseScale, pulseOpacity, numberScale, flashOpacity, saveSession]);
 
   const handleReset = useCallback(() => {
     if (count > 0) void saveSession(count);
@@ -259,7 +351,7 @@ export default function TasbihScreen() {
   }, [count, saveSession]);
 
   const cycleTarget = useCallback(() => {
-    const idx = TARGETS.indexOf(target);
+    const idx  = TARGETS.indexOf(target);
     const next = TARGETS[(idx + 1) % TARGETS.length] as Target;
     setTarget(next);
     setCount(0);
@@ -269,65 +361,91 @@ export default function TasbihScreen() {
   const handleDhikrSelect = useCallback((index: number) => {
     if (count > 0) void saveSession(count);
     setDhikrIndex(index);
-    setTarget(DHIKR_OPTIONS[index].defaultTarget as Target);
+    setTarget(DHIKR_OPTIONS[index]?.defaultTarget as Target ?? 33);
     setCount(0);
   }, [count, saveSession]);
 
+  const cycles     = target !== Infinity ? Math.floor(count / target) : 0;
   const isComplete = target !== Infinity && count > 0 && count % target === 0;
 
   const numberStyle = useAnimatedStyle(() => ({
     transform: [{ scale: numberScale.value }],
   }));
-
   const flashStyle = useAnimatedStyle(() => ({
-    opacity: flashOpacity.value,
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+    opacity:       flashOpacity.value,
+    position:      'absolute',
+    top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: colors.teal.bright,
     pointerEvents: 'none' as const,
   }));
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-      {/* Flash overlay */}
-      <Animated.View style={flashStyle} />
+      <Reanimated.View style={flashStyle} />
 
       {/* Header */}
       <View style={styles.header}>
-        <Pressable style={styles.backBtn} onPress={() => { void saveSession(count); router.back(); }}>
-          <Text style={styles.backBtnText}>← رجوع</Text>
+        <Pressable
+          style={styles.backBtn}
+          onPress={() => { void saveSession(count); router.back(); }}
+        >
+          <AppIcon name="back" size={18} color={colors.text.secondary} />
+          <Text style={styles.backBtnText}>رجوع</Text>
         </Pressable>
         <Text style={styles.headerTitle}>السبحة</Text>
-        <View style={styles.headerRight} />
+        <Pressable style={styles.historyBtn} onPress={() => setShowHistory(true)}>
+          <AppIcon name="tracker" size={20} color={colors.text.secondary} />
+        </Pressable>
       </View>
 
-      {/* Main tap area */}
+      {/* Main tap zone — anywhere triggers a count */}
       <Pressable style={styles.tapArea} onPress={handleTap}>
-        {/* Ring */}
-        <View style={styles.ringWrapper}>
-          <CountRing count={count} target={target} />
 
-          {/* Count number */}
-          <View style={styles.ringCenter}>
-            <Animated.Text style={[styles.countNumber, numberStyle, isComplete && styles.countComplete]}>
-              {count}
-            </Animated.Text>
-            {target !== Infinity && (
-              <Text style={styles.targetLabel}>/ {target}</Text>
+        {/* Ring + count overlay */}
+        <View style={styles.ringContainer}>
+          <MisbahaRing
+            count={count}
+            pulseCX={pulseCX}
+            pulseCY={pulseCY}
+            pulseScale={pulseScale}
+            pulseOpacity={pulseOpacity}
+            progress={progress}
+            colors={colors}
+          />
+
+          {/* Count centered inside the bead ring */}
+          <View style={styles.ringCenter} pointerEvents="none">
+            {cycles > 0 && (
+              <Text style={styles.cyclesBadge}>{cycles} ×</Text>
             )}
+            <Reanimated.Text
+              style={[
+                styles.countNumber,
+                numberStyle,
+                isComplete && styles.countComplete,
+              ]}
+            >
+              {count}
+            </Reanimated.Text>
+            <Text style={styles.targetSub}>
+              {target === Infinity ? '∞' : `/ ${target}`}
+            </Text>
             {isComplete && (
-              <Text style={styles.completedMark}>✓</Text>
+              <View style={styles.checkMark}>
+                <AppIcon name="check" size={24} color={colors.teal.bright} strokeWidth={2.5} />
+              </View>
             )}
           </View>
         </View>
 
         {/* Dhikr text */}
-        <Text style={styles.dhikrText}>{dhikr.text}</Text>
-        <Text style={styles.dhikrLabel}>{dhikr.label}</Text>
+        <Text style={styles.dhikrText}>{dhikr?.text}</Text>
+        <Text style={styles.dhikrLabel}>{dhikr?.label}</Text>
 
-        {/* Target badge */}
+        {/* Target toggle badge */}
         <Pressable style={styles.targetBadge} onPress={cycleTarget}>
           <Text style={styles.targetBadgeText}>
-            {target === Infinity ? '∞' : `الهدف: ${target}`}
+            {target === Infinity ? 'بدون هدف' : `الهدف: ${target}`}
           </Text>
         </Pressable>
 
@@ -337,15 +455,15 @@ export default function TasbihScreen() {
       {/* Bottom bar */}
       <View style={styles.bottomBar}>
         <Pressable style={styles.barBtn} onPress={() => setShowSelector(true)}>
-          <Text style={styles.barBtnIcon}>📿</Text>
+          <AppIcon name="tasbih" size={22} color={colors.text.secondary} />
           <Text style={styles.barBtnLabel}>اختيار</Text>
         </Pressable>
         <Pressable style={styles.barBtnCenter} onPress={handleReset}>
-          <Text style={styles.resetIcon}>↺</Text>
+          <AppIcon name="reset" size={22} color={colors.text.secondary} />
           <Text style={styles.barBtnLabel}>إعادة</Text>
         </Pressable>
         <Pressable style={styles.barBtn} onPress={() => setShowHistory(true)}>
-          <Text style={styles.barBtnIcon}>📊</Text>
+          <AppIcon name="tracker" size={22} color={colors.text.secondary} />
           <Text style={styles.barBtnLabel}>السجل</Text>
         </Pressable>
       </View>
@@ -355,12 +473,13 @@ export default function TasbihScreen() {
         currentIndex={dhikrIndex}
         onSelect={handleDhikrSelect}
         onClose={() => setShowSelector(false)}
+        styles={styles}
       />
-
       <HistoryModal
         visible={showHistory}
         sessions={sessions}
         onClose={() => setShowHistory(false)}
+        styles={styles}
       />
     </SafeAreaView>
   );
@@ -368,234 +487,254 @@ export default function TasbihScreen() {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+function makeStyles(c: AppColors) { return StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.bg.overlay,
+    backgroundColor: c.bg.overlay,
   },
+
+  // Header
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection:    'row',
+    alignItems:       'center',
+    justifyContent:   'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    justifyContent: 'space-between',
+    paddingVertical:   10,
   },
-  backBtn: { padding: 8 },
-  backBtnText: {
-    color: colors.text.secondary,
-    fontFamily: 'Amiri',
-    fontSize: 15,
+  backBtn:      { padding: 8, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  backBtnText:  {
+    fontFamily: fonts.arabic,
+    fontSize:   15,
+    color:      c.text.secondary,
   },
-  headerTitle: {
-    color: colors.text.arabic,
-    fontFamily: 'Amiri',
-    fontSize: 20,
+  headerTitle:  {
+    fontFamily: fonts.arabic,
+    fontSize:   20,
     fontWeight: 'bold',
+    color:      c.text.arabic,
   },
-  headerRight: { width: 60 },
+  historyBtn:     { padding: 8 },
+  historyBtnIcon: { fontSize: 20 },
 
   // Tap area
   tapArea: {
-    flex: 1,
-    alignItems: 'center',
+    flex:           1,
+    alignItems:     'center',
     justifyContent: 'center',
-    gap: 16,
+    gap:            12,
     paddingHorizontal: 24,
   },
-  ringWrapper: {
-    alignItems: 'center',
+
+  // Ring
+  ringContainer: {
+    width:          SVG_SIZE,
+    height:         SVG_SIZE,
+    alignItems:     'center',
     justifyContent: 'center',
   },
   ringCenter: {
-    position: 'absolute',
-    alignItems: 'center',
+    position:       'absolute',
+    alignItems:     'center',
+    justifyContent: 'center',
+  },
+  cyclesBadge: {
+    fontFamily:  fonts.latin,
+    fontSize:    14,
+    color:       c.gold,
+    fontWeight:  '600',
+    marginBottom: 2,
   },
   countNumber: {
-    color: colors.text.primary,
-    fontFamily: 'Inter',
-    fontSize: 68,
+    fontFamily: fonts.latin,
+    fontSize:   64,
     fontWeight: '200',
-    lineHeight: 80,
+    color:      c.text.primary,
+    lineHeight: 72,
   },
   countComplete: {
-    color: colors.teal.bright,
+    color: c.teal.bright,
   },
-  targetLabel: {
-    color: colors.text.muted,
-    fontFamily: 'Inter',
-    fontSize: 16,
+  targetSub: {
+    fontFamily: fonts.latin,
+    fontSize:   16,
+    color:      c.text.muted,
+    marginTop:  2,
   },
-  completedMark: {
-    color: colors.teal.bright,
-    fontSize: 24,
+  checkMark: {
     marginTop: 4,
+    alignItems: 'center',
   },
+
+  // Dhikr
   dhikrText: {
-    color: colors.text.arabic,
-    fontFamily: 'Amiri',
-    fontSize: 26,
-    lineHeight: 44,
-    textAlign: 'center',
+    fontFamily:      fonts.arabic,
+    fontSize:        24,
+    lineHeight:      42,
+    color:           c.text.arabic,
+    textAlign:       'center',
     writingDirection: 'rtl',
   },
   dhikrLabel: {
-    color: colors.text.muted,
-    fontFamily: 'Amiri',
-    fontSize: 14,
+    fontFamily: fonts.arabic,
+    fontSize:   13,
+    color:      c.text.muted,
   },
+
+  // Target badge
   targetBadge: {
-    backgroundColor: `${colors.teal.bright}18`,
-    borderWidth: 1,
-    borderColor: `${colors.teal.bright}44`,
-    borderRadius: 20,
+    backgroundColor: `${c.teal.bright}15`,
+    borderWidth:     1,
+    borderColor:     `${c.teal.bright}40`,
+    borderRadius:    20,
     paddingHorizontal: 16,
-    paddingVertical: 6,
+    paddingVertical:   6,
   },
   targetBadgeText: {
-    color: colors.teal.bright,
-    fontFamily: 'Amiri',
-    fontSize: 14,
+    fontFamily: fonts.arabic,
+    fontSize:   14,
+    color:      c.teal.bright,
   },
   tapHint: {
-    color: `${colors.text.muted}66`,
-    fontFamily: 'Amiri',
-    fontSize: 12,
+    fontFamily: fonts.arabic,
+    fontSize:   12,
+    color:      `${c.text.muted}66`,
   },
 
   // Bottom bar
   bottomBar: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    flexDirection:   'row',
+    borderTopWidth:  1,
+    borderTopColor:  c.border,
     paddingVertical: 12,
     paddingHorizontal: 16,
-    backgroundColor: colors.bg.card,
+    backgroundColor: c.bg.card,
   },
   barBtn: {
-    flex: 1,
+    flex:       1,
     alignItems: 'center',
-    gap: 4,
+    gap:        4,
   },
   barBtnCenter: {
-    flex: 1,
+    flex:       1,
     alignItems: 'center',
-    gap: 4,
+    gap:        4,
   },
-  barBtnIcon: { fontSize: 22 },
+  barBtnIcon:  { fontSize: 22 },
   barBtnLabel: {
-    color: colors.text.muted,
-    fontFamily: 'Amiri',
-    fontSize: 12,
+    fontFamily: fonts.arabic,
+    fontSize:   12,
+    color:      c.text.muted,
   },
   resetIcon: {
-    color: colors.text.secondary,
-    fontSize: 24,
-    lineHeight: 26,
+    fontFamily: fonts.latin,
+    fontSize:   24,
+    color:      c.text.secondary,
+    lineHeight: 28,
   },
 
   // Modals
   modalBackdrop: {
-    flex: 1,
+    flex:            1,
     backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'flex-end',
+    justifyContent:  'flex-end',
   },
   modalSheet: {
-    backgroundColor: colors.bg.card,
-    borderTopLeftRadius: 20,
+    backgroundColor:    c.bg.card,
+    borderTopLeftRadius:  20,
     borderTopRightRadius: 20,
-    paddingTop: 12,
+    paddingTop:   12,
     paddingBottom: 32,
-    maxHeight: '70%',
+    maxHeight:    '70%',
   },
   modalHandle: {
-    width: 40,
-    height: 4,
-    backgroundColor: colors.border,
+    width:        40,
+    height:       4,
     borderRadius: 2,
-    alignSelf: 'center',
+    backgroundColor: c.border,
+    alignSelf:    'center',
     marginBottom: 16,
   },
   modalTitle: {
-    color: colors.text.arabic,
-    fontFamily: 'Amiri',
-    fontSize: 20,
-    fontWeight: 'bold',
-    textAlign: 'center',
+    fontFamily:  fonts.arabic,
+    fontSize:    20,
+    fontWeight:  'bold',
+    color:       c.text.arabic,
+    textAlign:   'center',
     marginBottom: 12,
   },
   dhikrOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection:   'row',
+    alignItems:      'center',
+    justifyContent:  'space-between',
     paddingHorizontal: 24,
-    paddingVertical: 14,
+    paddingVertical:   14,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: c.border,
   },
   dhikrOptionActive: {
-    backgroundColor: `${colors.teal.bright}12`,
+    backgroundColor: `${c.teal.bright}12`,
   },
   dhikrOptionText: {
-    color: colors.text.arabic,
-    fontFamily: 'Amiri',
-    fontSize: 18,
+    fontFamily:      fonts.arabic,
+    fontSize:        18,
+    color:           c.text.arabic,
     writingDirection: 'rtl',
   },
   dhikrOptionCheck: {
-    color: colors.teal.bright,
     fontSize: 18,
+    color:    c.teal.bright,
   },
 
   // History
   historyTotal: {
-    alignItems: 'center',
-    paddingVertical: 16,
+    alignItems:       'center',
+    paddingVertical:  16,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    marginBottom: 8,
+    borderBottomColor: c.border,
+    marginBottom:      8,
   },
   historyTotalNum: {
-    color: colors.teal.bright,
-    fontFamily: 'Inter',
-    fontSize: 40,
+    fontFamily: fonts.latin,
+    fontSize:   40,
     fontWeight: 'bold',
+    color:      c.teal.bright,
   },
   historyTotalLabel: {
-    color: colors.text.muted,
-    fontFamily: 'Amiri',
-    fontSize: 14,
-    marginTop: 4,
+    fontFamily: fonts.arabic,
+    fontSize:   14,
+    color:      c.text.muted,
+    marginTop:  4,
   },
-  historyList: { maxHeight: 300 },
+  historyList:  { maxHeight: 300 },
   historyItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection:   'row',
+    justifyContent:  'space-between',
+    alignItems:      'center',
     paddingHorizontal: 24,
-    paddingVertical: 10,
+    paddingVertical:   10,
     borderBottomWidth: 1,
-    borderBottomColor: `${colors.border}88`,
+    borderBottomColor: `${c.border}88`,
   },
   historyDhikr: {
-    color: colors.text.secondary,
-    fontFamily: 'Amiri',
-    fontSize: 15,
-    flex: 1,
-    textAlign: 'right',
+    fontFamily:      fonts.arabic,
+    fontSize:        15,
+    color:           c.text.secondary,
+    flex:            1,
+    textAlign:       'right',
     writingDirection: 'rtl',
   },
   historyCount: {
-    color: colors.gold,
-    fontFamily: 'Inter',
-    fontSize: 14,
+    fontFamily: fonts.latin,
+    fontSize:   14,
     fontWeight: 'bold',
+    color:      c.gold,
     marginLeft: 12,
   },
   historyEmpty: {
-    color: colors.text.muted,
-    fontFamily: 'Amiri',
-    fontSize: 15,
-    textAlign: 'center',
+    fontFamily:    fonts.arabic,
+    fontSize:      15,
+    color:         c.text.muted,
+    textAlign:     'center',
     paddingVertical: 24,
   },
-});
+}); }

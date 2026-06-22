@@ -1,6 +1,6 @@
 import { FlashList } from '@shopify/flash-list';
-import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
@@ -12,10 +12,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors } from '@/constants/colors';
+import { type AppColors } from '@/constants/colors';
+import { AppIcon } from '@/components/ui/Icon';
 import { useAppStore } from '@/stores/useAppStore';
+import { useTheme } from '@/hooks/useTheme';
 import { useTranslation } from 'react-i18next';
 
 interface NominatimResult {
@@ -54,6 +57,10 @@ export default function CitySearchScreen() {
   const { t } = useTranslation();
   const setOnboardingData = useAppStore((s) => s.setOnboardingData);
   const language = useAppStore((s) => s.language);
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromSettings = from === 'settings';
+  const colors = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<NominatimResult[]>([]);
@@ -107,7 +114,12 @@ export default function CitySearchScreen() {
       latitude: parseFloat(result.lat),
       longitude: parseFloat(result.lon),
     });
-    router.push('/onboarding/calculation');
+    if (fromSettings) {
+      router.back();
+      router.back();
+    } else {
+      router.push('/onboarding/calculation');
+    }
   }
 
   return (
@@ -115,8 +127,8 @@ export default function CitySearchScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={[styles.screen, { paddingTop: insets.top }]}
     >
-      {/* Header */}
-      <View style={styles.header}>
+      {/* Header — animates in once; search input needs to feel instant after */}
+      <Animated.View entering={FadeInDown.delay(0).springify().damping(18)} style={styles.header}>
         <Pressable
           onPress={() => router.back()}
           style={({ pressed }) => [{ padding: 8 }, pressed && { opacity: 0.6 }]}
@@ -135,7 +147,7 @@ export default function CitySearchScreen() {
           autoCapitalize="none"
         />
         {searching && <ActivityIndicator size="small" color={colors.teal.bright} />}
-      </View>
+      </Animated.View>
 
       {/* Results */}
       {error ? (
@@ -156,7 +168,6 @@ export default function CitySearchScreen() {
       ) : (
         <FlashList
           data={results}
-
           keyExtractor={(item) => String(item.place_id)}
           contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
           renderItem={({ item }) => (
@@ -167,7 +178,9 @@ export default function CitySearchScreen() {
                 pressed && { backgroundColor: colors.bg.card },
               ]}
             >
-              <Text style={{ fontSize: 24, marginRight: 12 }}>📍</Text>
+              <View style={{ marginRight: 12 }}>
+                <AppIcon name="location" size={22} color={colors.teal.bright} />
+              </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.resultName} numberOfLines={1}>
                   {cityName(item)}
@@ -187,62 +200,64 @@ export default function CitySearchScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg.primary },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  backText: { color: colors.text.secondary, fontSize: 20 },
-  input: {
-    flex: 1,
-    color: colors.text.primary,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    backgroundColor: colors.bg.card,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    fontFamily: 'Amiri',
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  centerBox: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 24,
-  },
-  centerText: {
-    color: colors.text.secondary,
-    fontSize: 16,
-    textAlign: 'center',
-  },
-  resultRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  resultName: {
-    color: colors.text.primary,
-    fontSize: 16,
-    fontWeight: '500',
-  },
-  resultDetail: {
-    color: colors.text.secondary,
-    fontSize: 14,
-    marginTop: 2,
-  },
-  resultCountry: {
-    color: colors.text.muted,
-    fontSize: 14,
-    marginLeft: 8,
-  },
-});
+function makeStyles(c: AppColors) {
+  return StyleSheet.create({
+    screen: { flex: 1, backgroundColor: c.bg.primary },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+    },
+    backText: { color: c.text.secondary, fontSize: 20 },
+    input: {
+      flex: 1,
+      color: c.text.primary,
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+      backgroundColor: c.bg.card,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      fontFamily: 'Amiri',
+      fontSize: 16,
+      lineHeight: 24,
+    },
+    centerBox: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      paddingHorizontal: 24,
+    },
+    centerText: {
+      color: c.text.secondary,
+      fontSize: 16,
+      textAlign: 'center',
+    },
+    resultRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 20,
+      paddingVertical: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    resultName: {
+      color: c.text.primary,
+      fontSize: 16,
+      fontWeight: '500',
+    },
+    resultDetail: {
+      color: c.text.secondary,
+      fontSize: 14,
+      marginTop: 2,
+    },
+    resultCountry: {
+      color: c.text.muted,
+      fontSize: 14,
+      marginLeft: 8,
+    },
+  });
+}

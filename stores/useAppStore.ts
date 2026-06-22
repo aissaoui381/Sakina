@@ -5,7 +5,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { SupportedLanguage } from '@/lib/i18n';
 
 export type Madhab = 'hanafi' | 'shafi';
-export type Theme = 'dark' | 'light';
+export type Theme = 'dark' | 'green';
 
 export interface OnboardingData {
   city: string;

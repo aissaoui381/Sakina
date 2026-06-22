@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
+import { AppIcon } from '@/components/ui/Icon';
 
 // ─── Connectivity check ────────────────────────────────────────────────────────
 
@@ -106,7 +107,7 @@ export function OfflineBanner({ isOnline }: OfflineBannerProps) {
       pointerEvents="box-none"
     >
       <View style={styles.inner}>
-        <Text style={styles.icon}>⚠️</Text>
+        <AppIcon name="offline" size={14} color="#FFD580" />
         <Text style={styles.text}>غير متصل بالإنترنت</Text>
         <Text style={styles.subText}> — hors ligne</Text>
       </View>

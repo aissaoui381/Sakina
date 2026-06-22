@@ -16,6 +16,7 @@ import Reanimated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '@/constants/colors';
+import { AppIcon } from '@/components/ui/Icon';
 import { fonts } from '@/constants/fonts';
 import { useChapters, useQuranBookmarks, useQuranProgress } from '@/hooks/useQuran';
 import type { Chapter } from '@/lib/api/quran';
@@ -61,7 +62,7 @@ export default function QuranIndex() {
       <View style={styles.header}>
         <Text style={styles.title}>القرآن الكريم</Text>
         <Pressable onPress={() => router.push('/(tabs)/quran/search')} hitSlop={12}>
-          <Text style={{ fontSize: 22 }}>🔍</Text>
+          <AppIcon name="search" size={22} color={colors.text.secondary} />
         </Pressable>
       </View>
 
@@ -81,7 +82,7 @@ export default function QuranIndex() {
             <Text style={styles.resumeSurah}>{progress.surahNameAr}</Text>
             <Text style={styles.resumeAyah}>الآية {progress.ayahNum}</Text>
           </View>
-          <Text style={{ fontSize: 28 }}>📖</Text>
+          <AppIcon name="reading" size={28} color={colors.teal.bright} />
         </Pressable>
       )}
 
@@ -165,9 +166,22 @@ function SuwarTab({
   if (error && chapters.length === 0) {
     return (
       <View style={styles.center}>
+        <View style={{ marginBottom: 12 }}>
+          <AppIcon name="offline" size={40} color={colors.text.muted} />
+        </View>
         <Text style={styles.errorText}>{error}</Text>
+        <Text style={{ fontFamily: fonts.arabic, fontSize: 13, color: colors.text.muted, textAlign: 'center', lineHeight: 22, marginTop: 6, paddingHorizontal: 24 }}>
+          حمّل القرآن للاستخدام بدون انترنت
+        </Text>
         <Pressable onPress={onRefresh} style={styles.retryBtn}>
           <Text style={styles.retryText}>إعادة المحاولة</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push('/(tabs)/more/downloads' as never)}
+          style={[styles.retryBtn, { marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: `${colors.teal.bright}22`, borderWidth: 1, borderColor: colors.teal.bright }]}
+        >
+          <AppIcon name="downloads" size={16} color={colors.teal.bright} />
+          <Text style={[styles.retryText, { color: colors.teal.bright }]}>تحميل للاستخدام بلا انترنت</Text>
         </Pressable>
       </View>
     );
@@ -330,7 +344,9 @@ function BookmarksTab({
   if (bookmarks.length === 0) {
     return (
       <View style={styles.center}>
-        <Text style={{ fontSize: 40, marginBottom: 12 }}>🔖</Text>
+        <View style={{ marginBottom: 12 }}>
+          <AppIcon name="bookmark" size={40} color={colors.text.muted} />
+        </View>
         <Text style={styles.emptyText}>لا توجد مفضلة بعد</Text>
         <Text style={styles.emptyHint}>اضغط على ⋮ في القارئ للإضافة</Text>
       </View>
@@ -354,7 +370,9 @@ function BookmarksTab({
           }
           style={({ pressed }) => [styles.surahRow, pressed && styles.surahRowPressed]}
         >
-          <Text style={{ fontSize: 22, marginLeft: 8 }}>🔖</Text>
+          <View style={{ marginLeft: 8 }}>
+            <AppIcon name="bookmark" size={20} color={colors.gold} fill={colors.gold} />
+          </View>
           <View style={{ flex: 1, marginHorizontal: 12 }}>
             <Text style={styles.surahAr}>{item.surahNameAr}</Text>
             <Text style={styles.surahEn}>{item.verseKey}</Text>

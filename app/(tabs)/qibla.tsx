@@ -1,21 +1,29 @@
 import * as Haptics from 'expo-haptics';
 import * as Location from 'expo-location';
 import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Dimensions,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
-  FadeOut,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, {
   Circle,
   Defs,
   Ellipse,
-  G,
   Line,
   LinearGradient,
   Path,
@@ -24,42 +32,53 @@ import Svg, {
   Stop,
   Text as SvgText,
 } from 'react-native-svg';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-
-import MapView, { Marker, Polyline } from 'react-native-maps';
 
 import { GeometricDial, MinimalDial } from '@/components/compass/dials';
-import { colors } from '@/constants/colors';
-import { calculateQibla, distanceToKaabaKm, KAABA } from '@/lib/qibla';
+import { AppIcon } from '@/components/ui/Icon';
+import { type AppColors } from '@/constants/colors';
+import { useTheme } from '@/hooks/useTheme';
+import { calculateQibla, distanceToKaabaKm } from '@/lib/qibla';
 import { useAppStore } from '@/stores/useAppStore';
 import { useSettingsStore, type CompassDialStyle } from '@/stores/useSettingsStore';
 
-// ─── Constants ────────────────────────────────────────────────────────────────
+// ─── Responsive sizing ─────────────────────────────────────────────────────────
 
-const COMPASS_SIZE = 280;
-const CX = COMPASS_SIZE / 2;   // 140
-const CY = COMPASS_SIZE / 2;   // 140
-const OUTER_R = 128;
+const { width: SCREEN_W } = Dimensions.get('window');
+const COMPASS_SIZE = Math.min(SCREEN_W - 48, 300);
+const CX = COMPASS_SIZE / 2;
+const CY = COMPASS_SIZE / 2;
+const OUTER_R = COMPASS_SIZE * 0.453;  // outer bezel edge  ≈ 136 @ 300px
+const BEZEL_W = COMPASS_SIZE * 0.067;  // bezel ring width  ≈  20 @ 300px
+const FACE_R  = OUTER_R - BEZEL_W;     // rotating face radius ≈ 116
 
-// ─── Pure math ────────────────────────────────────────────────────────────────
+// ─── Pure helpers ──────────────────────────────────────────────────────────────
 
-function getCardinalAr(angle: number): string {
-  const dirs = ['ش', 'ش.ش', 'ش', 'ش.ج', 'ج', 'ج.غ', 'غ', 'ش.غ'];
-  // N, NNE, NE, SE, S, SW, W, NW in Arabic shorthand
-  const full = ['شمال', 'شمال شرق', 'شرق', 'جنوب شرق', 'جنوب', 'جنوب غرب', 'غرب', 'شمال غرب'];
-  void dirs; // suppress unused warning
-  return full[Math.round((angle % 360) / 45) % 8];
+function polar(deg: number, r: number): { x: number; y: number } {
+  const rad = (deg * Math.PI) / 180;
+  return { x: CX + r * Math.sin(rad), y: CY - r * Math.cos(rad) };
 }
 
-// ─── Hook: compass heading + accuracy ─────────────────────────────────────────
+function getCardinalAr(angle: number): string {
+  const dirs = ['شمال', 'شمال شرق', 'شرق', 'جنوب شرق', 'جنوب', 'جنوب غرب', 'غرب', 'شمال غرب'];
+  return dirs[Math.round((angle % 360) / 45) % 8];
+}
+
+// Cardinal markers on the dial face
+const CARDINALS = [
+  { deg: 0,   label: 'N',  isN: true,  major: true  },
+  { deg: 45,  label: 'NE', isN: false, major: false },
+  { deg: 90,  label: 'E',  isN: false, major: false },
+  { deg: 135, label: 'SE', isN: false, major: false },
+  { deg: 180, label: 'S',  isN: false, major: false },
+  { deg: 225, label: 'SW', isN: false, major: false },
+  { deg: 270, label: 'W',  isN: false, major: false },
+  { deg: 315, label: 'NW', isN: false, major: false },
+];
+
+// Ticks at every 5° — labeled / major / minor determined inside
+const TICKS = Array.from({ length: 72 }, (_, i) => i * 5);
+
+// ─── Sensor + Qibla hook ──────────────────────────────────────────────────────
 
 type Accuracy = 'accurate' | 'calibrate' | 'unreliable';
 
@@ -76,20 +95,14 @@ function useQiblaCompass(): QiblaState {
   const onboarding = useAppStore((s) => s.onboarding);
 
   const [state, setState] = useState<QiblaState>({
-    heading: 0,
-    qiblaAngle: 0,
-    distanceKm: 0,
-    accuracy: 'calibrate',
-    hasLocation: false,
-    locationLoading: true,
+    heading: 0, qiblaAngle: 0, distanceKm: 0,
+    accuracy: 'calibrate', hasLocation: false, locationLoading: true,
   });
 
-  // Resolve location: prefer stored coords, fall back to live GPS
   useEffect(() => {
     async function resolveLocation() {
-      let lat = onboarding.latitude ?? 0;
+      let lat = onboarding.latitude  ?? 0;
       let lng = onboarding.longitude ?? 0;
-
       if (!lat || !lng) {
         try {
           const { status } = await Location.requestForegroundPermissionsAsync();
@@ -98,36 +111,23 @@ function useQiblaCompass(): QiblaState {
             lat = pos.coords.latitude;
             lng = pos.coords.longitude;
           }
-        } catch (e) {
-          // GPS off / native failure — fall through to the no-location state
-          console.warn('[Qibla] location unavailable', e);
-        }
+        } catch (e) { console.warn('[Qibla] location unavailable', e); }
       }
-
       if (lat && lng) {
-        const qiblaAngle = calculateQibla(lat, lng);
-        const km = distanceToKaabaKm(lat, lng);
-        setState((prev) => ({
-          ...prev,
-          qiblaAngle,
-          distanceKm: km,
+        setState((p) => ({
+          ...p,
+          qiblaAngle: calculateQibla(lat, lng),
+          distanceKm: distanceToKaabaKm(lat, lng),
           hasLocation: true,
           locationLoading: false,
         }));
       } else {
-        setState((prev) => ({ ...prev, locationLoading: false }));
+        setState((p) => ({ ...p, locationLoading: false }));
       }
     }
     void resolveLocation();
   }, [onboarding.latitude, onboarding.longitude]);
 
-  // Compass heading via OS sensor fusion (magnetometer + accelerometer + gyro).
-  // We use `trueHeading` — relative to geographic north — which is the SAME
-  // reference frame as the Qibla bearing, and is already corrected for local
-  // magnetic declination by the OS. This is what makes the direction exact.
-  // useFocusEffect: tab screens never unmount, so a mount-only useEffect
-  // leaves a stale/dead subscription after navigating away and back.
-  // Re-subscribe on focus, tear down on blur (battery win too).
   const lpRef = useRef<number | null>(null);
   useFocusEffect(useCallback(() => {
     let sub: Location.LocationSubscription | null = null;
@@ -137,18 +137,11 @@ function useQiblaCompass(): QiblaState {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== 'granted' || cancelled) return;
-
         sub = await Location.watchHeadingAsync((h) => {
           if (cancelled) return;
-
-          // Prefer true north; fall back to magnetic if true isn't available yet.
-          const raw = (h.trueHeading != null && h.trueHeading >= 0)
-            ? h.trueHeading
-            : h.magHeading;
+          const raw   = (h.trueHeading != null && h.trueHeading >= 0) ? h.trueHeading : h.magHeading;
           const sample = ((raw % 360) + 360) % 360;
-
-          // Circular low-pass filter: blend along the shortest arc so the
-          // needle doesn't jitter with micro-movements or spin at 359°→1°.
+          // Circular low-pass — blends along shortest arc to kill jitter
           const prev = lpRef.current;
           let heading = sample;
           if (prev != null) {
@@ -156,178 +149,196 @@ function useQiblaCompass(): QiblaState {
             heading = (prev + 0.22 * delta + 360) % 360;
           }
           lpRef.current = heading;
-
-          // OS calibration level: 3 high · 2 medium · 1 low · 0 none
           let accuracy: Accuracy = 'accurate';
-          if (h.accuracy <= 0)      accuracy = 'unreliable';
+          if (h.accuracy <= 0)       accuracy = 'unreliable';
           else if (h.accuracy === 1) accuracy = 'calibrate';
-
-          setState((prev) => ({ ...prev, heading, accuracy }));
+          setState((p) => ({ ...p, heading, accuracy }));
         });
       } catch (e) {
-        // Compass sensor unavailable or native call failed — keep the screen
-        // alive in the 'unreliable' state instead of an unhandled rejection.
         if (!cancelled) {
           console.warn('[Qibla] heading unavailable', e);
-          setState((prev) => ({ ...prev, accuracy: 'unreliable' }));
+          setState((p) => ({ ...p, accuracy: 'unreliable' }));
         }
       }
     }
-
     void startHeading();
-    // Blur cleanup: sensor off the moment the user leaves this tab
-    return () => {
-      cancelled = true;
-      sub?.remove();
-    };
+    return () => { cancelled = true; sub?.remove(); };
   }, []));
 
   return state;
 }
 
-// ─── CalibrationAnimation ────────────────────────────────────────────────────
+// ─── CalibrationAnimation ─────────────────────────────────────────────────────
 
-function CalibrationAnimation() {
+function CalibrationAnimation({ colors, styles }: { colors: AppColors; styles: ReturnType<typeof makeStyles> }) {
   const rotate = useSharedValue(0);
-
   useEffect(() => {
     rotate.value = withRepeat(
       withSequence(
-        withTiming(40, { duration: 700, easing: Easing.inOut(Easing.sin) }),
+        withTiming( 40, { duration: 700, easing: Easing.inOut(Easing.sin) }),
         withTiming(-40, { duration: 700, easing: Easing.inOut(Easing.sin) }),
       ),
-      -1,
-      false,
+      -1, false,
     );
   }, [rotate]);
-
-  const animStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${rotate.value}deg` }],
-  }));
-
+  const animStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotate.value}deg` }] }));
   return (
     <View style={styles.calibrationWrap}>
       <Animated.View style={animStyle}>
-        <Text style={styles.calibrationPhone}>📱</Text>
+        <AppIcon name="phone" size={36} color={colors.warning} />
       </Animated.View>
       <Text style={styles.calibrationText}>حرّك هاتفك على شكل رقم 8 للمعايرة</Text>
     </View>
   );
 }
 
-// ─── CompassDial (SVG) ───────────────────────────────────────────────────────
+// ─── Layer 1: Silver Metallic Bezel (static, never rotates) ──────────────────
 
-interface CompassDialProps {
-  qiblaAngle: number;
-  aligned:    boolean;
+function SilverBezel() {
+  const R  = OUTER_R;
+  const r  = FACE_R;
+  const KNURLS = Array.from({ length: 96 }, (_, i) => (i * 360) / 96);
+
+  // Ring shape: outer CW arc + inner CCW arc with evenodd fill
+  const ringPath = [
+    `M ${CX - R} ${CY}`,
+    `A ${R} ${R} 0 1 1 ${CX + R} ${CY}`,
+    `A ${R} ${R} 0 1 1 ${CX - R} ${CY}`,
+    `M ${CX - r} ${CY}`,
+    `A ${r} ${r} 0 1 0 ${CX + r} ${CY}`,
+    `A ${r} ${r} 0 1 0 ${CX - r} ${CY}`,
+    'Z',
+  ].join(' ');
+
+  return (
+    <Svg width={COMPASS_SIZE} height={COMPASS_SIZE} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Defs>
+        <LinearGradient id="sv-silver" x1="0.1" y1="0" x2="0.9" y2="1">
+          <Stop offset="0"    stopColor="#F8F8F8" />
+          <Stop offset="0.10" stopColor="#E2E2E2" />
+          <Stop offset="0.25" stopColor="#C8C8C8" />
+          <Stop offset="0.40" stopColor="#EBEBEB" />
+          <Stop offset="0.55" stopColor="#B8B8B8" />
+          <Stop offset="0.70" stopColor="#D6D6D6" />
+          <Stop offset="0.85" stopColor="#A4A4A4" />
+          <Stop offset="1"    stopColor="#CACACA" />
+        </LinearGradient>
+      </Defs>
+
+      {/* Drop shadow */}
+      <Ellipse cx={CX} cy={CY + 9} rx={R} ry={R * 0.96} fill="rgba(0,0,0,0.45)" />
+
+      {/* Silver ring body */}
+      <Path d={ringPath} fill="url(#sv-silver)" fillRule="evenodd" />
+
+      {/* Knurling texture — alternating dark/light lines across bezel width */}
+      {KNURLS.map((deg, i) => {
+        const rad = (deg * Math.PI) / 180;
+        const ax  = CX + R       * Math.sin(rad);
+        const ay  = CY - R       * Math.cos(rad);
+        const bx  = CX + (R - 11) * Math.sin(rad);
+        const by  = CY - (R - 11) * Math.cos(rad);
+        return (
+          <Line
+            key={i} x1={ax} y1={ay} x2={bx} y2={by}
+            stroke={i % 2 === 0 ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.28)'}
+            strokeWidth={1.3}
+          />
+        );
+      })}
+
+      {/* Inner bevel — highlight then shadow */}
+      <Circle cx={CX} cy={CY} r={r + 1.5} fill="none" stroke="rgba(255,255,255,0.60)" strokeWidth={2} />
+      <Circle cx={CX} cy={CY} r={r - 0.5} fill="none" stroke="rgba(0,0,0,0.32)"       strokeWidth={1.5} />
+
+      {/* Outer rim highlight (top-left arc) */}
+      <Circle cx={CX} cy={CY} r={R - 0.5} fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth={1} />
+
+      {/* Fixed North triangle on bezel — red reference notch */}
+      <Path
+        d={`M ${CX} ${CY - R + 3} L ${CX - 6} ${CY - R + 15} L ${CX + 6} ${CY - R + 15} Z`}
+        fill="#CC2222"
+        stroke="rgba(0,0,0,0.35)"
+        strokeWidth={0.8}
+      />
+    </Svg>
+  );
 }
 
-function dialPolar(deg: number, r: number): { x: number; y: number } {
-  const rad = (deg * Math.PI) / 180;
-  return { x: CX + r * Math.sin(rad), y: CY - r * Math.cos(rad) };
-}
+// ─── Layer 2: Rotating Dial Face ─────────────────────────────────────────────
 
-const DIAL_KNURLS = Array.from({ length: 96 }, (_, i) => (i * 360) / 96);
-const DIAL_TICKS  = Array.from({ length: 72 }, (_, i) => i * 5);
-
-// Letters only — the Arabic direction words were removed for a cleaner,
-// more spacious dial face (minimalist premium look).
-const DIAL_CARDINALS: { deg: number; en: string; major: boolean }[] = [
-  { deg: 0,   en: 'N', major: true  },
-  { deg: 90,  en: 'E', major: false },
-  { deg: 180, en: 'S', major: false },
-  { deg: 270, en: 'W', major: false },
-];
-
-/**
- * Premium physical compass: knurled brass casing → gunmetal bezel → ivory
- * printed dial, with a weighted brass needle carrying a miniature Kaaba at
- * the Qibla tip and a jeweled (ruby) pivot. The whole dial rotates with
- * −heading (handled by the caller); the needle is fixed at qiblaAngle inside.
- */
-function CompassDial({ qiblaAngle, aligned }: CompassDialProps) {
-  const brassLight = aligned ? '#9FE3A8' : '#EBCD80';
-  const brassDark  = aligned ? '#3E9A52' : '#8F6E2F';
+function DialFace() {
+  const R = FACE_R;
+  // Needle proportions
+  const nLen = R * 0.73;    // north (red) arm length
+  const sLen = R * 0.56;    // south (blue) arm length
+  const nWid = R * 0.068;   // half-width at pivot
+  // Center cap radius
+  const capR = R * 0.092;
 
   return (
     <Svg width={COMPASS_SIZE} height={COMPASS_SIZE}>
       <Defs>
-        <LinearGradient id="qs-brass" x1="0" y1="0" x2="0.3" y2="1">
-          <Stop offset="0"    stopColor="#EBCD80" />
-          <Stop offset="0.35" stopColor="#B08D45" />
-          <Stop offset="0.7"  stopColor="#7A5E2A" />
-          <Stop offset="1"    stopColor="#4A3817" />
-        </LinearGradient>
-        <LinearGradient id="qs-gunmetal" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#4C5A64" />
-          <Stop offset="0.5" stopColor="#252E34" />
-          <Stop offset="1" stopColor="#11171B" />
-        </LinearGradient>
-        <RadialGradient id="qs-face" cx="40%" cy="32%" r="85%">
-          <Stop offset="0"   stopColor="#FAF5E6" />
-          <Stop offset="0.6" stopColor="#EFE6CC" />
-          <Stop offset="1"   stopColor="#D9CCAA" />
+        <RadialGradient id="df-ivory" cx="40%" cy="32%" r="82%">
+          <Stop offset="0"   stopColor="#FFFFFF" />
+          <Stop offset="0.55" stopColor="#F6F4EE" />
+          <Stop offset="1"    stopColor="#E8E3D6" />
         </RadialGradient>
-        <RadialGradient id="qs-cap" cx="38%" cy="30%" r="80%">
-          <Stop offset="0" stopColor="#F2DC9A" />
-          <Stop offset="0.55" stopColor="#B08D45" />
-          <Stop offset="1" stopColor="#5C4520" />
+        <LinearGradient id="df-red-l" x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor="#881111" />
+          <Stop offset="1" stopColor="#CC2222" />
+        </LinearGradient>
+        <LinearGradient id="df-red-r" x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor="#CC2222" />
+          <Stop offset="1" stopColor="#EE3333" />
+        </LinearGradient>
+        <LinearGradient id="df-blue-l" x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor="#1033AA" />
+          <Stop offset="1" stopColor="#2255CC" />
+        </LinearGradient>
+        <LinearGradient id="df-blue-r" x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor="#2255CC" />
+          <Stop offset="1" stopColor="#3366DD" />
+        </LinearGradient>
+        <RadialGradient id="df-cap" cx="38%" cy="35%" r="78%">
+          <Stop offset="0"   stopColor="#FFFFFF" />
+          <Stop offset="0.6" stopColor="#E8E8E8" />
+          <Stop offset="1"   stopColor="#C8C8C8" />
         </RadialGradient>
       </Defs>
 
-      {/* Qibla-aligned halo */}
-      {aligned && (
-        <Circle cx={CX} cy={CY} r={OUTER_R + 6} stroke={colors.success} strokeOpacity={0.6} strokeWidth={3} fill="none" />
-      )}
+      {/* Ivory face */}
+      <Circle cx={CX} cy={CY} r={R} fill="url(#df-ivory)" />
+      <Circle cx={CX} cy={CY} r={R - 1} fill="none" stroke="rgba(0,0,0,0.10)" strokeWidth={1} />
 
-      {/* Case shadow — the compass has weight */}
-      <Ellipse cx={CX} cy={CY + 6} rx={OUTER_R - 2} ry={OUTER_R - 4} fill="#000" fillOpacity={0.35} />
-
-      {/* Knurled brass casing */}
-      <Circle cx={CX} cy={CY} r={OUTER_R} fill="url(#qs-brass)" />
-      {DIAL_KNURLS.map((deg, i) => {
-        const a = dialPolar(deg, OUTER_R);
-        const b = dialPolar(deg, OUTER_R - 7);
+      {/* ── Degree ticks ── */}
+      {TICKS.map((deg) => {
+        const is20 = deg % 20 === 0;
+        const is90 = deg % 90 === 0;
+        const is45 = deg % 45 === 0;
+        const len  = is90 ? 13 : is45 ? 10 : is20 ? 7 : 4;
+        const sw   = is90 ? 2.0 : is20 ? 1.5 : 0.8;
+        const col  = is90 ? '#222222' : is20 ? '#555555' : '#BBBBBB';
+        const outerPt = polar(deg, R - 4);
+        const innerPt = polar(deg, R - 4 - len);
         return (
-          <Line
-            key={deg}
-            x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-            stroke={i % 2 === 0 ? 'rgba(0,0,0,0.38)' : 'rgba(255,236,180,0.30)'}
-            strokeWidth={1.6}
+          <Line key={deg}
+            x1={outerPt.x} y1={outerPt.y}
+            x2={innerPt.x} y2={innerPt.y}
+            stroke={col} strokeWidth={sw} strokeLinecap="round"
           />
         );
       })}
 
-      {/* Gunmetal inner bezel */}
-      <Circle cx={CX} cy={CY} r={OUTER_R - 9} fill="url(#qs-gunmetal)" stroke="rgba(0,0,0,0.5)" strokeWidth={1} />
-
-      {/* Ivory printed dial face */}
-      <Circle cx={CX} cy={CY} r={OUTER_R - 20} fill="url(#qs-face)" stroke="rgba(60,45,20,0.35)" strokeWidth={1.2} />
-
-      {/* Degree ring: minor every 5°, major every 30° */}
-      {DIAL_TICKS.map((deg) => {
-        const major = deg % 30 === 0;
-        const a = dialPolar(deg, OUTER_R - 22);
-        const b = dialPolar(deg, major ? OUTER_R - 33 : OUTER_R - 27);
+      {/* ── Degree numerals every 20°, skip cardinal positions ── */}
+      {TICKS.filter((d) => d % 20 === 0 && d % 45 !== 0).map((deg) => {
+        const p = polar(deg, R - 25);
         return (
-          <Line
-            key={deg}
-            x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-            stroke={major ? '#5C4A2E' : '#8A7A55'}
-            strokeWidth={major ? 2 : 1}
-            strokeLinecap="round"
-          />
-        );
-      })}
-
-      {/* Degree numerals every 30° (cardinals get letters) */}
-      {DIAL_TICKS.filter((d) => d % 30 === 0 && d % 90 !== 0).map((deg) => {
-        const p = dialPolar(deg, OUTER_R - 43);
-        return (
-          <SvgText
-            key={deg}
-            x={p.x} y={p.y + 3.5}
-            fill="#7A6A45" fontSize={10} fontFamily="Inter"
+          <SvgText key={deg}
+            x={p.x} y={p.y + 4}
+            fill="#666666"
+            fontSize={COMPASS_SIZE * 0.033}
+            fontFamily="Inter"
             textAnchor="middle"
           >
             {deg}
@@ -335,178 +346,233 @@ function CompassDial({ qiblaAngle, aligned }: CompassDialProps) {
         );
       })}
 
-      {/* Cardinals — letters only, clean dial face */}
-      {DIAL_CARDINALS.map(({ deg, en, major }) => {
-        const p = dialPolar(deg, OUTER_R - 46);
+      {/* ── Cardinal labels ── */}
+      {CARDINALS.map(({ deg, label, isN, major }) => {
+        const labelR = major ? R - 32 : R - 28;
+        const p      = polar(deg, labelR);
         return (
-          <SvgText
-            key={en}
-            x={p.x} y={p.y + 6}
-            fill={major ? '#C0392B' : '#4A3B22'}
-            fontSize={major ? 20 : 16} fontWeight="bold"
-            textAnchor="middle" fontFamily="Inter"
+          <SvgText key={label}
+            x={p.x} y={p.y + (major ? 8 : 5.5)}
+            fill={isN ? '#CC2222' : '#1A1A1A'}
+            fontSize={major ? COMPASS_SIZE * 0.075 : COMPASS_SIZE * 0.047}
+            fontWeight={major ? 'bold' : '700'}
+            fontFamily="Inter"
+            textAnchor="middle"
           >
-            {en}
+            {label}
           </SvgText>
         );
       })}
 
-      {/* North index triangle on the bezel */}
-      <Path
-        d={`M ${CX} ${CY - OUTER_R + 9} L ${CX - 6} ${CY - OUTER_R + 19} L ${CX + 6} ${CY - OUTER_R + 19} Z`}
-        fill="#C0392B"
-      />
+      {/* Hairline reference circle */}
+      <Circle cx={CX} cy={CY} r={nLen * 0.34} fill="none" stroke="rgba(0,0,0,0.07)" strokeWidth={0.8} />
 
-      {/* Hairline + faint 8-point rose */}
-      <Circle cx={CX} cy={CY} r={56} fill="none" stroke="rgba(92,74,46,0.4)" strokeWidth={0.8} />
-      {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
-        const tip = dialPolar(deg, 54);
-        const l = dialPolar(deg - 8, 15);
-        const r = dialPolar(deg + 8, 15);
-        return (
-          <Path
-            key={deg}
-            d={`M ${tip.x} ${tip.y} L ${l.x} ${l.y} L ${r.x} ${r.y} Z`}
-            fill={deg % 90 === 0 ? 'rgba(15,76,76,0.14)' : 'rgba(92,74,46,0.10)'}
-          />
-        );
+      {/* 8-point rose lines (subtle) */}
+      {[0, 45, 90, 135].map((deg) => {
+        const a = polar(deg, nLen * 0.33);
+        const b = polar(deg + 180, nLen * 0.33);
+        return <Line key={deg} x1={a.x} y1={a.y} x2={b.x} y2={b.y}
+          stroke="rgba(0,0,0,0.06)" strokeWidth={0.8} />;
       })}
 
-      {/* Qibla needle — fixed at qiblaAngle inside the rotating dial */}
-      <G rotation={qiblaAngle} originX={CX} originY={CY}>
-        {/* needle shadow */}
-        <Path
-          d={`M ${CX + 4} ${CY - 92} L ${CX + 12} ${CY} L ${CX + 4} ${CY + 84} L ${CX - 4} ${CY} Z`}
-          fill="#000" fillOpacity={0.22}
-        />
-        {/* Qibla half: weighted brass kite, light/dark halves */}
-        <Path d={`M ${CX} ${CY - 94} L ${CX - 9} ${CY - 10} L ${CX} ${CY} Z`} fill={brassDark} />
-        <Path d={`M ${CX} ${CY - 94} L ${CX + 9} ${CY - 10} L ${CX} ${CY} Z`} fill={brassLight} />
-        {/* tail half: blued steel, brass counterweight */}
-        <Path d={`M ${CX} ${CY} L ${CX - 5} ${CY + 16} L ${CX} ${CY + 86} Z`} fill="#23343F" />
-        <Path d={`M ${CX} ${CY} L ${CX + 5} ${CY + 16} L ${CX} ${CY + 86}  Z`} fill="#3C5566" />
-        <Circle cx={CX} cy={CY + 84} r={7} fill="url(#qs-cap)" stroke="rgba(0,0,0,0.3)" strokeWidth={1} />
+      {/* ── Compass needle shadow ── */}
+      <Path
+        d={[
+          `M ${CX}        ${CY - nLen}`,
+          `L ${CX + nWid} ${CY}`,
+          `L ${CX}        ${CY + sLen}`,
+          `L ${CX - nWid} ${CY} Z`,
+        ].join(' ')}
+        fill="rgba(0,0,0,0.18)"
+        transform="translate(3, 5)"
+      />
 
-        {/* Miniature Kaaba at the Qibla tip */}
-        <Rect x={CX - 9} y={CY - 116} width={18} height={18} rx={2.4}
-          fill="#171210" stroke={colors.gold} strokeWidth={1.6} />
-        {/* gold kiswah band */}
-        <Rect x={CX - 9} y={CY - 110.5} width={18} height={3.2} fill={colors.gold} />
-        {/* door hint */}
-        <Rect x={CX + 1.6} y={CY - 105.5} width={4} height={6.5} rx={0.8} fill="#C9A84C" fillOpacity={0.85} />
-      </G>
+      {/* ── North (red) half — two triangular facets for 3D effect ── */}
+      <Path
+        d={`M ${CX} ${CY - nLen} L ${CX - nWid} ${CY} L ${CX} ${CY} Z`}
+        fill="url(#df-red-l)"
+      />
+      <Path
+        d={`M ${CX} ${CY - nLen} L ${CX + nWid} ${CY} L ${CX} ${CY} Z`}
+        fill="url(#df-red-r)"
+      />
+      {/* sheen line on north half */}
+      <Line
+        x1={CX - nWid * 0.15} y1={CY - nLen + 4}
+        x2={CX - nWid * 0.6}  y2={CY - 6}
+        stroke="rgba(255,255,255,0.35)" strokeWidth={1} strokeLinecap="round"
+      />
 
-      {/* Jeweled bearing: brass cap + ruby pivot */}
-      <Circle cx={CX} cy={CY} r={12.5} fill="url(#qs-cap)" stroke="rgba(0,0,0,0.4)" strokeWidth={1.2} />
-      <Circle cx={CX} cy={CY} r={5} fill="#B3122E" />
-      <Circle cx={CX - 1.6} cy={CY - 1.8} r={1.6} fill="#FF9FB0" fillOpacity={0.9} />
+      {/* ── South (blue) half ── */}
+      <Path
+        d={`M ${CX} ${CY} L ${CX - nWid} ${CY} L ${CX} ${CY + sLen} Z`}
+        fill="url(#df-blue-l)"
+      />
+      <Path
+        d={`M ${CX} ${CY} L ${CX + nWid} ${CY} L ${CX} ${CY + sLen} Z`}
+        fill="url(#df-blue-r)"
+      />
+
+      {/* ── Center cap ── */}
+      <Circle cx={CX} cy={CY} r={capR}          fill="url(#df-cap)" stroke="#BBBBBB" strokeWidth={1.5} />
+      <Circle cx={CX} cy={CY} r={capR * 0.45}   fill="#DEDEDE" />
+      {/* specular highlight */}
+      <Circle
+        cx={CX - capR * 0.28} cy={CY - capR * 0.30}
+        r={capR * 0.28}
+        fill="rgba(255,255,255,0.80)"
+      />
     </Svg>
   );
 }
 
-/** Domed-glass overlay — does NOT rotate with the dial, like real lighting. */
-function CompassGlass() {
+// ─── Layer 3: Kaaba Overlay (independent Qibla rotation) ─────────────────────
+
+function KaabaOverlay({ aligned }: { aligned: boolean }) {
+  const R   = FACE_R;
+  const ksz = COMPASS_SIZE * 0.12;       // Kaaba icon size ≈ 36
+  const ky  = CY - R - ksz * 0.15;      // icon center Y (just above face rim)
+  const kaabaColor = aligned ? '#4CAF50' : '#C9A84C';
+  const glowOpacity = aligned ? 0.45 : 0.28;
+
+  return (
+    <Svg width={COMPASS_SIZE} height={COMPASS_SIZE} style={StyleSheet.absoluteFill} pointerEvents="none">
+      {/* Alignment glow ring */}
+      {aligned && (
+        <Circle cx={CX} cy={CY} r={R + 5}
+          stroke="#4CAF50" strokeOpacity={0.65} strokeWidth={2.5} fill="none" />
+      )}
+
+      {/* Dashed arm from center to Kaaba */}
+      <Line
+        x1={CX} y1={CY}
+        x2={CX} y2={CY - R + 6}
+        stroke={kaabaColor} strokeOpacity={0.38} strokeWidth={1.4}
+        strokeDasharray="5 4"
+      />
+
+      {/* Icon backing circle */}
+      <Circle
+        cx={CX} cy={ky}
+        r={ksz * 0.58}
+        fill={kaabaColor} fillOpacity={glowOpacity}
+        stroke={kaabaColor} strokeWidth={1.8}
+      />
+
+      {/* Kaaba body */}
+      <Rect
+        x={CX - ksz * 0.29} y={ky - ksz * 0.44}
+        width={ksz * 0.58}  height={ksz * 0.52}
+        rx={2.5}
+        fill="#1A1008"
+        stroke={kaabaColor} strokeWidth={1.6}
+      />
+      {/* Kiswah gold band */}
+      <Rect
+        x={CX - ksz * 0.29} y={ky - ksz * 0.28}
+        width={ksz * 0.58}  height={ksz * 0.10}
+        fill={kaabaColor}
+      />
+      {/* Door */}
+      <Rect
+        x={CX + ksz * 0.03} y={ky - ksz * 0.14}
+        width={ksz * 0.14}  height={ksz * 0.22}
+        rx={1.5}
+        fill={kaabaColor} fillOpacity={0.80}
+      />
+
+      {/* Pointer triangle at rim */}
+      <Path
+        d={`M ${CX} ${CY - R + 7} L ${CX - 6} ${CY - R - 5} L ${CX + 6} ${CY - R - 5} Z`}
+        fill={kaabaColor}
+        fillOpacity={0.90}
+      />
+    </Svg>
+  );
+}
+
+// ─── Glass dome (static, mimics convex glass reflection) ─────────────────────
+
+function GlassDome() {
+  const R  = FACE_R;
+  const ox = CX - COMPASS_SIZE * 0.11;
+  const oy = CY - COMPASS_SIZE * 0.15;
   return (
     <Svg width={COMPASS_SIZE} height={COMPASS_SIZE} style={StyleSheet.absoluteFill} pointerEvents="none">
       <Ellipse
-        cx={CX - 34} cy={CY - 44} rx={54} ry={29}
-        fill="#FFFFFF" fillOpacity={0.12}
-        transform={`rotate(-18 ${CX - 34} ${CY - 44})`}
+        cx={ox} cy={oy}
+        rx={COMPASS_SIZE * 0.18} ry={COMPASS_SIZE * 0.096}
+        fill="#FFFFFF" fillOpacity={0.11}
+        transform={`rotate(-22 ${ox} ${oy})`}
       />
       <Path
-        d={`M ${CX + 78} ${CY + 32} A 88 88 0 0 1 ${CX + 22} ${CY + 86}`}
-        stroke="#FFFFFF" strokeOpacity={0.10} strokeWidth={6} fill="none" strokeLinecap="round"
+        d={`M ${CX + R * 0.74} ${CY + R * 0.30} A ${R} ${R} 0 0 1 ${CX + R * 0.20} ${CY + R}`}
+        stroke="#FFFFFF" strokeOpacity={0.07} strokeWidth={5}
+        fill="none" strokeLinecap="round"
       />
-      <Circle cx={CX} cy={CY} r={OUTER_R - 22} stroke="#000" strokeOpacity={0.10} strokeWidth={5} fill="none" />
+      <Circle cx={CX} cy={CY} r={R} stroke="rgba(0,0,0,0.08)" strokeWidth={4} fill="none" />
     </Svg>
   );
 }
 
-// ─── ActiveDial — switches dial by compassStyle ──────────────────────────────
-
-interface ActiveDialProps extends CompassDialProps {
-  style: CompassDialStyle;
-}
-
-function ActiveDial({ style, qiblaAngle, aligned }: ActiveDialProps) {
-  if (style === 'minimal')   return <MinimalDial size={COMPASS_SIZE} qiblaAngle={qiblaAngle} aligned={aligned} />;
-  if (style === 'geometric') return <GeometricDial size={COMPASS_SIZE} qiblaAngle={qiblaAngle} aligned={aligned} />;
-  return <CompassDial qiblaAngle={qiblaAngle} aligned={aligned} />;
-}
-
-// ─── CompassRoseIcon (top-bar toggle) ────────────────────────────────────────
-
-interface CompassRoseIconProps {
-  active: boolean;
-}
-
-/** Small 4-point compass rose for the compass/map toggle button. */
-function CompassRoseIcon({ active }: CompassRoseIconProps) {
-  const tint = active ? colors.text.primary : colors.teal.bright;
-  return (
-    <Svg width={22} height={22} viewBox="0 0 22 22">
-      <Path
-        d="M11 1 L13.2 8.8 L21 11 L13.2 13.2 L11 21 L8.8 13.2 L1 11 L8.8 8.8 Z"
-        fill={tint}
-        fillOpacity={0.9}
-      />
-      <Circle cx={11} cy={11} r={2.2} fill={active ? colors.teal.bright : colors.bg.card} />
-    </Svg>
-  );
-}
-
-// ─── QiblaCompassTab ──────────────────────────────────────────────────────────
+// ─── Compass tab ──────────────────────────────────────────────────────────────
 
 interface CompassTabProps {
   compassState: QiblaState;
   compassStyle: CompassDialStyle;
+  colors: AppColors;
+  styles: ReturnType<typeof makeStyles>;
 }
 
-function QiblaCompassTab({ compassState, compassStyle }: CompassTabProps) {
+function QiblaCompassTab({ compassState, compassStyle, colors, styles }: CompassTabProps) {
   const { heading, qiblaAngle, distanceKm: km, accuracy, hasLocation, locationLoading } = compassState;
 
-  // Angular distance between where the phone points and the Qibla bearing.
-  const offset = Math.abs(((heading - qiblaAngle + 540) % 360) - 180);
+  const offset    = Math.abs(((heading - qiblaAngle + 540) % 360) - 180);
   const isAligned = hasLocation && accuracy !== 'unreliable' && offset <= 4;
 
-  // Haptic pulse the moment the user lines up with the Qibla
   const wasAlignedRef = useRef(false);
   useEffect(() => {
-    if (isAligned && !wasAlignedRef.current) {
+    if (isAligned && !wasAlignedRef.current)
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    }
     wasAlignedRef.current = isAligned;
   }, [isAligned]);
 
-  // Smooth compass rotation (unwrapped to avoid 0↔360 jump)
-  const compassRotation = useSharedValue(0);
-  const unwrappedRef = useRef(0);
+  // ── Dial rotation: -heading ────────────────────────────────────────────────
+  const compassRot   = useSharedValue(0);
+  const dialUnwrap   = useRef(0);
+
+  // ── Kaaba overlay rotation: qiblaAngle - heading ──────────────────────────
+  const kaabaRot     = useSharedValue(0);
+  const kaabaUnwrap  = useRef(0);
 
   useEffect(() => {
-    const raw = heading;
-    const prev = unwrappedRef.current;
-    const prevNorm = ((prev % 360) + 360) % 360;
-    let diff = ((raw - prevNorm) + 360) % 360;
-    if (diff > 180) diff -= 360;
-    const next = prev + diff;
-    unwrappedRef.current = next;
-    compassRotation.value = withTiming(-next, {
-      duration: 160,
-      easing: Easing.out(Easing.quad),
-    });
-  }, [heading, compassRotation]);
+    // Dial (-heading) — unwrap to avoid 0↔360 spin
+    const prevD    = dialUnwrap.current;
+    const prevDNrm = ((prevD % 360) + 360) % 360;
+    let diffD      = ((heading - prevDNrm) + 360) % 360;
+    if (diffD > 180) diffD -= 360;
+    const nextD    = prevD + diffD;
+    dialUnwrap.current = nextD;
+    compassRot.value   = withTiming(-nextD, { duration: 150, easing: Easing.out(Easing.quad) });
 
-  const dialStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${compassRotation.value}deg` }],
-  }));
+    // Kaaba (qiblaAngle - heading)
+    const rawK     = qiblaAngle - heading;
+    const prevK    = kaabaUnwrap.current;
+    const prevKNrm = ((prevK % 360) + 360) % 360;
+    let diffK      = ((rawK - prevKNrm) + 360) % 360;
+    if (diffK > 180) diffK -= 360;
+    const nextK    = prevK + diffK;
+    kaabaUnwrap.current = nextK;
+    kaabaRot.value      = withTiming(nextK, { duration: 150, easing: Easing.out(Easing.quad) });
+  }, [heading, qiblaAngle, compassRot, kaabaRot]);
 
-  const accuracyColor =
-    accuracy === 'accurate' ? colors.success :
-    accuracy === 'calibrate' ? colors.warning : colors.error;
+  const dialStyle  = useAnimatedStyle(() => ({ transform: [{ rotate: `${compassRot.value}deg` }] }));
+  const kaabaStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${kaabaRot.value}deg`  }] }));
 
-  const accuracyLabel =
-    accuracy === 'accurate' ? 'دقيق' :
-    accuracy === 'calibrate' ? 'يحتاج معايرة' : 'غير موثوق';
+  const accuracyColor = accuracy === 'accurate' ? colors.success
+    : accuracy === 'calibrate' ? colors.warning : colors.error;
+  const accuracyLabel = accuracy === 'accurate' ? 'دقيق'
+    : accuracy === 'calibrate' ? 'يحتاج معايرة' : 'غير موثوق';
 
   if (locationLoading) {
     return (
@@ -520,7 +586,7 @@ function QiblaCompassTab({ compassState, compassStyle }: CompassTabProps) {
   if (!hasLocation) {
     return (
       <View style={styles.centerState}>
-        <Text style={styles.stateIcon}>📍</Text>
+        <AppIcon name="location" size={48} color={colors.text.muted} />
         <Text style={styles.stateText}>لم يتم تحديد موقعك</Text>
         <Text style={styles.stateSubtext}>فعّل الموقع من الإعدادات</Text>
       </View>
@@ -529,18 +595,39 @@ function QiblaCompassTab({ compassState, compassStyle }: CompassTabProps) {
 
   return (
     <View style={styles.compassTab}>
-      {/* Compass wrapper */}
-      <View style={styles.compassWrapper}>
-        {/* Rotating dial — variant chosen by the top-bar style picker */}
-        <Animated.View style={dialStyle}>
-          <ActiveDial style={compassStyle} qiblaAngle={qiblaAngle} aligned={isAligned} />
-        </Animated.View>
 
-        {/* Static glass dome — physical-compass effect, classic style only */}
-        {compassStyle === 'classic' && <CompassGlass />}
+      {/* ── Compass wrapper — 3-layer stack for classic, single for others ── */}
+      <View style={styles.compassWrapper}>
+        {compassStyle === 'classic' ? (
+          <>
+            {/* Layer 1: Static silver bezel */}
+            <SilverBezel />
+
+            {/* Layer 2: Rotating dial face (-heading) */}
+            <Animated.View style={[StyleSheet.absoluteFill, dialStyle]}>
+              <DialFace />
+            </Animated.View>
+
+            {/* Layer 3: Kaaba overlay (qibla - heading) */}
+            <Animated.View style={[StyleSheet.absoluteFill, kaabaStyle]}>
+              <KaabaOverlay aligned={isAligned} />
+            </Animated.View>
+
+            {/* Static glass dome reflection */}
+            <GlassDome />
+          </>
+        ) : (
+          // Minimal / Geometric: needle embedded in SVG, single animated layer
+          <Animated.View style={dialStyle}>
+            {compassStyle === 'minimal'
+              ? <MinimalDial   size={COMPASS_SIZE} qiblaAngle={qiblaAngle} aligned={isAligned} />
+              : <GeometricDial size={COMPASS_SIZE} qiblaAngle={qiblaAngle} aligned={isAligned} />
+            }
+          </Animated.View>
+        )}
       </View>
 
-      {/* Bearing readout chip (moved off the dial so the needle stays clean) */}
+      {/* Bearing readout chip */}
       <View style={styles.bearingChip} pointerEvents="none">
         <Text style={[styles.degreesText, isAligned && { color: colors.success }]}>
           {Math.round(qiblaAngle)}°
@@ -548,16 +635,17 @@ function QiblaCompassTab({ compassState, compassStyle }: CompassTabProps) {
         <Text style={styles.directionText}>{getCardinalAr(qiblaAngle)}</Text>
       </View>
 
-      {/* Alignment banner — appears when facing the Qibla */}
+      {/* Alignment banner / calibration hint */}
       {isAligned ? (
-        <View style={styles.alignedBanner}>
-          <Text style={styles.alignedText}>✓ أنت تواجه القبلة</Text>
+        <View style={[styles.alignedBanner, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }]}>
+          <AppIcon name="check" size={18} color={colors.success} strokeWidth={2.5} />
+          <Text style={styles.alignedText}>أنت تواجه القبلة</Text>
         </View>
       ) : (
-        accuracy !== 'accurate' && <CalibrationAnimation />
+        accuracy !== 'accurate' && <CalibrationAnimation colors={colors} styles={styles} />
       )}
 
-      {/* Bottom stats */}
+      {/* Stats row */}
       <View style={styles.statsRow}>
         <View style={styles.statItem}>
           <View style={[styles.accuracyDot, { backgroundColor: accuracyColor }]} />
@@ -565,7 +653,7 @@ function QiblaCompassTab({ compassState, compassStyle }: CompassTabProps) {
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statItem}>
-          <Text style={styles.kaabaIcon}>🕋</Text>
+          <AppIcon name="kaaba" size={20} color={colors.gold} />
           <View>
             <Text style={styles.statLabel}>مكة المكرمة</Text>
             <Text style={styles.statValue}>{Math.round(km).toLocaleString()} كم</Text>
@@ -578,129 +666,21 @@ function QiblaCompassTab({ compassState, compassStyle }: CompassTabProps) {
   );
 }
 
-// ─── QiblaMapTab ──────────────────────────────────────────────────────────────
-
-// Google dark style matched to the Sakina palette
-const DARK_MAP_STYLE = [
-  { elementType: 'geometry',           stylers: [{ color: '#0A1628' }] },
-  { elementType: 'labels.text.fill',   stylers: [{ color: '#8FAAB3' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#0A1628' }] },
-  { featureType: 'water',   elementType: 'geometry', stylers: [{ color: '#0F2A4A' }] },
-  { featureType: 'road',    elementType: 'geometry', stylers: [{ color: '#1a3054' }] },
-  { featureType: 'poi',     stylers: [{ visibility: 'off' }] },
-  { featureType: 'transit', stylers: [{ visibility: 'off' }] },
-];
-
-const KAABA_COORD = { latitude: KAABA.lat, longitude: KAABA.lng };
-
-interface MapTabProps {
-  userLat: number;
-  userLng: number;
-  hasLocation: boolean;
-  distanceKm: number;
-  qiblaAngle: number;
-}
-
-function QiblaMapTab({ userLat, userLng, hasLocation, distanceKm, qiblaAngle }: MapTabProps) {
-  const mapRef = useRef<MapView>(null);
-
-  const fitBoth = useCallback(() => {
-    mapRef.current?.fitToCoordinates(
-      [{ latitude: userLat, longitude: userLng }, KAABA_COORD],
-      { edgePadding: { top: 60, bottom: 60, left: 40, right: 40 }, animated: true },
-    );
-  }, [userLat, userLng]);
-
-  // Re-fit whenever location becomes available / changes
-  useEffect(() => {
-    if (hasLocation) fitBoth();
-  }, [hasLocation, fitBoth]);
-
-  if (!hasLocation) {
-    return (
-      <View style={styles.centerState}>
-        <Text style={styles.stateIcon}>🗺️</Text>
-        <Text style={styles.stateText}>فعّل الموقع للاستمرار</Text>
-      </View>
-    );
-  }
-
-  const userCoord = { latitude: userLat, longitude: userLng };
-
-  return (
-    <View style={{ flex: 1 }}>
-      <MapView
-        ref={mapRef}
-        style={{ flex: 1 }}
-        mapType="standard"
-        customMapStyle={DARK_MAP_STYLE}
-        onMapReady={fitBoth}
-        initialRegion={{
-          latitude:       (userLat + KAABA.lat) / 2,
-          longitude:      (userLng + KAABA.lng) / 2,
-          latitudeDelta:  Math.max(Math.abs(userLat - KAABA.lat) * 1.6, 8),
-          longitudeDelta: Math.max(Math.abs(userLng - KAABA.lng) * 1.6, 8),
-        }}
-      >
-        {/* User location — teal pin */}
-        <Marker coordinate={userCoord} title="موقعك" pinColor={colors.teal.bright} />
-
-        {/* Kaaba — gold marker with 🕋 */}
-        <Marker coordinate={KAABA_COORD} title="الكعبة المشرفة">
-          <View style={styles.kaabaMarker}>
-            <Text style={{ fontSize: 18 }}>🕋</Text>
-          </View>
-        </Marker>
-
-        {/* Great-circle Qibla line (dashed teal) */}
-        <Polyline
-          coordinates={[userCoord, KAABA_COORD]}
-          strokeColor={colors.teal.bright}
-          strokeWidth={2}
-          geodesic
-          lineDashPattern={[8, 6]}
-        />
-      </MapView>
-
-      {/* Bottom info card */}
-      <View style={styles.mapInfoCard}>
-        <View style={styles.mapInfoItem}>
-          <Text style={styles.mapInfoValue}>
-            {Math.round(distanceKm).toLocaleString()} كم
-          </Text>
-          <Text style={styles.mapInfoLabel}>المسافة إلى الكعبة</Text>
-        </View>
-        <View style={styles.mapInfoDivider} />
-        <View style={styles.mapInfoItem}>
-          <Text style={styles.mapInfoValue}>{Math.round(qiblaAngle)}°</Text>
-          <Text style={styles.mapInfoLabel}>اتجاه القبلة</Text>
-        </View>
-      </View>
-    </View>
-  );
-}
-
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
-type TabKey = 'compass' | 'map';
-
-const COMPASS_STYLES: { key: CompassDialStyle; icon: string }[] = [
-  { key: 'classic',   icon: '⚙️' },
-  { key: 'minimal',   icon: '○' },
-  { key: 'geometric', icon: '✦' },
+const COMPASS_STYLES: { key: CompassDialStyle; label: string }[] = [
+  { key: 'classic',   label: 'كلاسيك' },
+  { key: 'minimal',   label: 'بسيط'   },
+  { key: 'geometric', label: 'هندسي'  },
 ];
 
 export default function QiblaScreen() {
-  const [activeTab, setActiveTab] = useState<TabKey>('compass');
+  const colors       = useTheme();
+  const styles       = useMemo(() => makeStyles(colors), [colors]);
   const compassStyle    = useSettingsStore((s) => s.compassDialStyle);
   const setCompassStyle = useSettingsStore((s) => s.setCompassDialStyle);
-  const onboarding = useAppStore((s) => s.onboarding);
+  const onboarding   = useAppStore((s) => s.onboarding);
   const compassState = useQiblaCompass();
-
-  const handleTab = useCallback((tab: TabKey) => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setActiveTab(tab);
-  }, []);
 
   const handleStyle = useCallback((style: CompassDialStyle) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -709,7 +689,6 @@ export default function QiblaScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
-      {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>القبلة</Text>
         <Text style={styles.headerSub}>
@@ -717,346 +696,102 @@ export default function QiblaScreen() {
         </Text>
       </View>
 
-      {/* Top control bar: compass/map toggle (left) + style picker (right) */}
+      {/* Style picker */}
       <View style={styles.topBar}>
-        <View style={styles.tabGroup}>
-          <Pressable
-            style={[styles.iconBtn, activeTab === 'compass' && styles.iconBtnActive]}
-            onPress={() => handleTab('compass')}
-            accessibilityRole="button"
-            accessibilityLabel="بوصلة"
-          >
-            <CompassRoseIcon active={activeTab === 'compass'} />
-          </Pressable>
-          <Pressable
-            style={[styles.iconBtn, activeTab === 'map' && styles.iconBtnActive]}
-            onPress={() => handleTab('map')}
-            accessibilityRole="button"
-            accessibilityLabel="خريطة"
-          >
-            <Text style={styles.iconBtnEmoji}>🗺️</Text>
-          </Pressable>
-        </View>
-
-        {activeTab === 'compass' && (
-          <Animated.View
-            style={styles.styleGroup}
-            entering={FadeIn.duration(200)}
-            exiting={FadeOut.duration(150)}
-          >
-            {COMPASS_STYLES.map(({ key, icon }) => {
-              const active = compassStyle === key;
-              return (
-                <Pressable
-                  key={key}
-                  style={[styles.styleBtn, active && styles.styleBtnActive]}
-                  onPress={() => handleStyle(key)}
-                  accessibilityRole="button"
-                  accessibilityLabel={key}
-                >
-                  <Text style={[styles.styleBtnIcon, active && styles.styleBtnIconActive]}>
-                    {icon}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </Animated.View>
-        )}
+        <Animated.View style={styles.styleGroup} entering={FadeIn.duration(200)}>
+          {COMPASS_STYLES.map(({ key, label }) => {
+            const active = compassStyle === key;
+            return (
+              <Pressable
+                key={key}
+                style={[styles.styleBtn, active && styles.styleBtnActive]}
+                onPress={() => handleStyle(key)}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+              >
+                <Text style={[styles.styleBtnLabel, active && styles.styleBtnLabelActive]}>
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </Animated.View>
       </View>
 
-      {/* Content */}
-      {activeTab === 'compass' ? (
-        <QiblaCompassTab compassState={compassState} compassStyle={compassStyle} />
-      ) : (
-        <QiblaMapTab
-          userLat={compassState.hasLocation ? (onboarding.latitude ?? 0) : 0}
-          userLng={compassState.hasLocation ? (onboarding.longitude ?? 0) : 0}
-          hasLocation={compassState.hasLocation}
-          distanceKm={compassState.distanceKm}
-          qiblaAngle={compassState.qiblaAngle}
-        />
-      )}
+      <QiblaCompassTab
+        compassState={compassState}
+        compassStyle={compassStyle}
+        colors={colors}
+        styles={styles}
+      />
     </SafeAreaView>
   );
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.bg.primary,
-  },
-  header: {
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  headerTitle: {
-    color: colors.text.primary,
-    fontFamily: 'Amiri',
-    fontSize: 22,
-    fontWeight: 'bold',
-  },
-  headerSub: {
-    color: colors.text.muted,
-    fontFamily: 'Amiri',
-    fontSize: 13,
-    marginTop: 2,
-  },
-  // Top control bar
+function makeStyles(c: AppColors) { return StyleSheet.create({
+  root: { flex: 1, backgroundColor: c.bg.primary },
+
+  header: { alignItems: 'center', paddingVertical: 12 },
+  headerTitle: { color: c.text.primary, fontFamily: 'Amiri', fontSize: 22, fontWeight: 'bold' },
+  headerSub:   { color: c.text.muted,   fontFamily: 'Amiri', fontSize: 13, marginTop: 2 },
+
   topBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    marginBottom: 16,
+    flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
+    paddingHorizontal: 20, marginBottom: 16,
   },
-  tabGroup: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.bg.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconBtnActive: {
-    backgroundColor: colors.teal.DEFAULT,
-    borderColor: colors.teal.bright,
-    shadowColor: colors.teal.bright,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.6,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  iconBtnEmoji: {
-    fontSize: 20,
-  },
-  styleGroup: {
-    flexDirection: 'row',
-    gap: 8,
-  },
+  styleGroup: { flexDirection: 'row', gap: 8 },
   styleBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.bg.card,
-    borderWidth: 1,
-    borderColor: colors.text.muted,
-    alignItems: 'center',
-    justifyContent: 'center',
+    height: 32, paddingHorizontal: 14, borderRadius: 16,
+    backgroundColor: c.bg.card, borderWidth: 1, borderColor: c.text.muted,
+    alignItems: 'center', justifyContent: 'center',
   },
-  styleBtnActive: {
-    backgroundColor: colors.teal.DEFAULT,
-    borderColor: colors.teal.bright,
-  },
-  styleBtnIcon: {
-    color: colors.teal.bright,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  styleBtnIconActive: {
-    color: colors.text.primary,
-  },
+  styleBtnActive: { backgroundColor: c.teal.DEFAULT, borderColor: c.teal.bright },
+  styleBtnLabel:       { color: c.teal.bright,    fontFamily: 'Amiri', fontSize: 13, fontWeight: '600' },
+  styleBtnLabelActive: { color: c.text.primary },
 
-  // Compass tab
-  compassTab: {
-    flex: 1,
-    alignItems: 'center',
-    paddingTop: 8,
-  },
+  compassTab: { flex: 1, alignItems: 'center', paddingTop: 8 },
   compassWrapper: {
-    width: COMPASS_SIZE,
-    height: COMPASS_SIZE,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: COMPASS_SIZE, height: COMPASS_SIZE,
+    alignItems: 'center', justifyContent: 'center',
   },
+
   bearingChip: {
-    flexDirection: 'row-reverse',  // RTL: Arabic direction reads right of the °
-    alignItems: 'baseline',
-    gap: 8,
-    marginTop: 14,
-    backgroundColor: colors.bg.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 999,
-    paddingHorizontal: 18,
-    paddingVertical: 6,
+    flexDirection: 'row-reverse', alignItems: 'baseline', gap: 8, marginTop: 14,
+    backgroundColor: c.bg.card, borderWidth: 1, borderColor: c.border,
+    borderRadius: 999, paddingHorizontal: 18, paddingVertical: 6,
   },
-  degreesText: {
-    color: colors.teal.bright,
-    fontFamily: 'Inter',
-    fontSize: 22,
-    fontWeight: 'bold',
-    textAlign: 'center',
-  },
-  directionText: {
-    color: colors.text.secondary,
-    fontFamily: 'Amiri',
-    fontSize: 14,
-    textAlign: 'center',
-  },
+  degreesText:  { color: c.teal.bright,    fontFamily: 'Inter', fontSize: 22, fontWeight: 'bold' },
+  directionText:{ color: c.text.secondary, fontFamily: 'Amiri', fontSize: 14 },
 
-  // Stats
   statsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.bg.card,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    marginTop: 20,
-    marginHorizontal: 24,
-    gap: 16,
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: c.bg.card, borderRadius: 14, borderWidth: 1, borderColor: c.border,
+    paddingHorizontal: 24, paddingVertical: 14,
+    marginTop: 20, marginHorizontal: 24, gap: 16,
   },
-  statItem: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  statDivider: {
-    width: 1,
-    height: 36,
-    backgroundColor: colors.border,
-  },
-  accuracyDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  kaabaIcon: {
-    fontSize: 22,
-  },
-  statLabel: {
-    color: colors.text.secondary,
-    fontFamily: 'Amiri',
-    fontSize: 13,
-  },
-  statValue: {
-    color: colors.text.primary,
-    fontFamily: 'Inter',
-    fontSize: 15,
-    fontWeight: '600',
-    marginTop: 1,
-  },
-  qiblaLabel: {
-    color: colors.text.muted,
-    fontFamily: 'Amiri',
-    fontSize: 14,
-    marginTop: 12,
-    letterSpacing: 1,
-  },
+  statItem:    { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statDivider: { width: 1, height: 36, backgroundColor: c.border },
+  accuracyDot: { width: 10, height: 10, borderRadius: 5 },
+  kaabaIcon:   { fontSize: 22 },
+  statLabel:   { color: c.text.secondary, fontFamily: 'Amiri', fontSize: 13 },
+  statValue:   { color: c.text.primary,   fontFamily: 'Inter', fontSize: 15, fontWeight: '600', marginTop: 1 },
+  qiblaLabel:  { color: c.text.muted, fontFamily: 'Amiri', fontSize: 14, marginTop: 12 },
 
-  // Aligned banner
   alignedBanner: {
     marginTop: 14,
-    backgroundColor: `${colors.success}22`,
-    borderWidth: 1,
-    borderColor: colors.success,
-    borderRadius: 12,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    backgroundColor: `${c.success}22`, borderWidth: 1, borderColor: c.success,
+    borderRadius: 12, paddingHorizontal: 20, paddingVertical: 10,
   },
-  alignedText: {
-    color: colors.success,
-    fontFamily: 'Amiri',
-    fontSize: 16,
-    fontWeight: 'bold',
-    textAlign: 'center',
-  },
+  alignedText: { color: c.success, fontFamily: 'Amiri', fontSize: 16, fontWeight: 'bold', textAlign: 'center' },
 
-  // Calibration
-  calibrationWrap: {
-    alignItems: 'center',
-    marginTop: 12,
-    gap: 6,
-  },
-  calibrationPhone: {
-    fontSize: 36,
-  },
-  calibrationText: {
-    color: colors.warning,
-    fontFamily: 'Amiri',
-    fontSize: 13,
-    textAlign: 'center',
-  },
+  calibrationWrap: { alignItems: 'center', marginTop: 12, gap: 6 },
+  calibrationPhone: { fontSize: 36 },
+  calibrationText:  { color: c.warning, fontFamily: 'Amiri', fontSize: 13, textAlign: 'center' },
 
-  // Map placeholder
-  kaabaMarker: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(10,22,40,0.9)',
-    borderWidth: 1.5,
-    borderColor: colors.gold,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mapInfoCard: {
-    position: 'absolute',
-    bottom: 20,
-    left: 16,
-    right: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.bg.card,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingVertical: 14,
-    paddingHorizontal: 12,
-  },
-  mapInfoItem: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 2,
-  },
-  mapInfoValue: {
-    color: colors.teal.bright,
-    fontFamily: 'Inter',
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  mapInfoLabel: {
-    color: colors.text.muted,
-    fontFamily: 'Amiri',
-    fontSize: 12,
-  },
-  mapInfoDivider: {
-    width: 1,
-    height: 32,
-    backgroundColor: colors.border,
-  },
-
-  // States
-  centerState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  stateIcon: {
-    fontSize: 48,
-    marginBottom: 4,
-  },
-  stateText: {
-    color: colors.text.secondary,
-    fontFamily: 'Amiri',
-    fontSize: 18,
-    textAlign: 'center',
-  },
-  stateSubtext: {
-    color: colors.text.muted,
-    fontFamily: 'Amiri',
-    fontSize: 14,
-    textAlign: 'center',
-  },
-});
+  centerState: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  stateIcon:    { fontSize: 48, marginBottom: 4 },
+  stateText:    { color: c.text.secondary, fontFamily: 'Amiri', fontSize: 18, textAlign: 'center' },
+  stateSubtext: { color: c.text.muted,     fontFamily: 'Amiri', fontSize: 14, textAlign: 'center' },
+}); }

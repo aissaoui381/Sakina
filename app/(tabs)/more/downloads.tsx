@@ -18,10 +18,12 @@ import {
   Text,
   View,
 } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
+import { AppIcon } from '@/components/ui/Icon';
 import { fetchChapters, fetchVerses } from '@/lib/api/quran';
 import { useAppStore } from '@/stores/useAppStore';
 
@@ -101,6 +103,8 @@ export default function DownloadsScreen() {
   // Download a full pack
   const downloadPack = useCallback(async (pack: DownloadPack) => {
     abortRef.current = false;
+    let downloaded = 0;
+    let failed = 0;
 
     // Ensure chapters list is cached first
     try { await fetchChapters(); } catch { /* ignore */ }
@@ -111,35 +115,43 @@ export default function DownloadsScreen() {
       const key = verseKey(surahId, pack.translationId);
       const existing = await AsyncStorage.getItem(key);
       if (existing !== null) {
-        // Already cached — update count to reflect
+        downloaded++;
         setPackStatus((prev) => ({
           ...prev,
-          [pack.id]: {
-            cached: surahId,
-            loading: true,
-          },
+          [pack.id]: { cached: downloaded, loading: true },
         }));
         continue;
       }
 
       try {
         await fetchVerses(surahId, pack.translationId);
+        downloaded++;
       } catch {
-        // Skip failed surah, continue with next
+        failed++;
       }
 
       setPackStatus((prev) => ({
         ...prev,
-        [pack.id]: { cached: surahId, loading: true },
+        [pack.id]: { cached: downloaded, loading: true },
       }));
     }
 
-    // Final exact count
+    // Final exact count from storage
     const finalCount = await countCachedSurahs(pack.translationId);
     setPackStatus((prev) => ({
       ...prev,
       [pack.id]: { cached: finalCount, loading: false },
     }));
+
+    if (abortRef.current) return;
+
+    if (failed > 0 && finalCount < TOTAL_SURAHS) {
+      Alert.alert(
+        'تحميل جزئي',
+        `تم تحميل ${finalCount} من ${TOTAL_SURAHS} سورة.\nفشل ${failed} — تحقق من الاتصال وأعد المحاولة.`,
+        [{ text: 'حسناً', style: 'default' }],
+      );
+    }
   }, []);
 
   // Delete a pack
@@ -185,25 +197,27 @@ export default function DownloadsScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Info card */}
-        <View style={styles.infoCard}>
-          <Text style={styles.infoEmoji}>📱</Text>
+        <Animated.View entering={FadeInDown.delay(80).springify().damping(18)} style={styles.infoCard}>
+          <View style={styles.infoEmoji}>
+            <AppIcon name="phone" size={30} color={colors.teal.bright} />
+          </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.infoTitle}>{t('downloads.infoTitle')}</Text>
             <Text style={styles.infoBody}>{t('downloads.infoBody')}</Text>
           </View>
-        </View>
+        </Animated.View>
 
         {/* Pack list */}
         <Text style={styles.sectionLabel}>{t('downloads.packs')}</Text>
 
-        {PACKS.map((pack) => {
+        {PACKS.map((pack, packIdx) => {
           const status = packStatus[pack.id] ?? { cached: 0, loading: true };
           const isDownloaded  = status.cached >= TOTAL_SURAHS;
           const isDownloading = status.loading && status.cached > 0 && !isDownloaded;
           const progress      = status.cached / TOTAL_SURAHS;
 
           return (
-            <View key={pack.id} style={styles.packCard}>
+            <Animated.View key={pack.id} entering={FadeInDown.delay(160 + packIdx * 80).springify().damping(18)} style={styles.packCard}>
               <View style={styles.packTop}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.packNameAr}>{pack.nameAr}</Text>
@@ -240,14 +254,14 @@ export default function DownloadsScreen() {
                   </Text>
                 </View>
               )}
-            </View>
+            </Animated.View>
           );
         })}
 
         {/* Storage info */}
-        <View style={styles.storageNote}>
+        <Animated.View entering={FadeInDown.delay(400).springify().damping(18)} style={styles.storageNote}>
           <Text style={styles.storageNoteText}>{t('downloads.storage')}</Text>
-        </View>
+        </Animated.View>
       </ScrollView>
     </View>
   );
@@ -283,14 +297,16 @@ function PackStatusChip({
   if (isDownloaded) {
     return (
       <Pressable onPress={onDelete} style={[styles.chip, styles.chipDelete]}>
-        <Text style={[styles.chipText, styles.chipTextDelete]}>🗑️ {t('downloads.delete')}</Text>
+        <AppIcon name="trash" size={15} color={colors.error} />
+        <Text style={[styles.chipText, styles.chipTextDelete]}>{t('downloads.delete')}</Text>
       </Pressable>
     );
   }
 
   return (
     <Pressable onPress={onDownload} style={[styles.chip, styles.chipDownload]}>
-      <Text style={styles.chipText}>⬇️ {t('downloads.download')}</Text>
+      <AppIcon name="downloads" size={15} color={colors.teal.bright} />
+      <Text style={styles.chipText}>{t('downloads.download')}</Text>
     </Pressable>
   );
 }
@@ -324,7 +340,7 @@ const styles = StyleSheet.create({
     gap:             12,
     marginBottom:    8,
   },
-  infoEmoji: { fontSize: 32 },
+  infoEmoji: { alignItems: 'center', justifyContent: 'center' },
   infoTitle: { fontFamily: fonts.arabic, fontSize: 16, color: colors.teal.bright, lineHeight: 26 },
   infoBody:  { fontFamily: fonts.arabic, fontSize: 13, color: colors.text.secondary, lineHeight: 20, marginTop: 2 },
 
@@ -355,6 +371,9 @@ const styles = StyleSheet.create({
   statusLabel: { fontFamily: fonts.latin, fontSize: 12, color: colors.text.muted },
 
   chip: {
+    flexDirection:     'row',
+    alignItems:        'center',
+    gap:               6,
     paddingHorizontal: 14,
     paddingVertical:    8,
     borderRadius:      10,

@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
+import { AppIcon } from '@/components/ui/Icon';
 
 type Step = 'email' | 'code';
 type Mode = 'signIn' | 'signUp';
@@ -128,7 +129,7 @@ export default function SignInScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.iconCircle}>
-          <Text style={styles.iconEmoji}>☁️</Text>
+          <AppIcon name="cloud" size={32} color={colors.teal.bright} />
         </View>
 
         <Text style={styles.title}>المزامنة السحابية</Text>

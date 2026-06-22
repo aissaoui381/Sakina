@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
-import { memo, useEffect } from 'react';
+import { memo, useEffect, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Reanimated, {
   useAnimatedStyle,
@@ -9,7 +9,9 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors } from '@/constants/colors';
+import { type AppColors } from '@/constants/colors';
+import { useTheme } from '@/hooks/useTheme';
+import { AppIcon } from '@/components/ui/Icon';
 import { ADHKAR_CATEGORIES, type AdhkarCategory } from '@/lib/adhkar';
 import {
   entryFadeUp,
@@ -26,9 +28,10 @@ interface CategoryCardProps {
   item: AdhkarCategory;
   index: number;
   onPress: (id: string) => void;
+  styles: ReturnType<typeof makeStyles>;
 }
 
-const CategoryCard = memo(function CategoryCard({ item, index, onPress }: CategoryCardProps) {
+const CategoryCard = memo(function CategoryCard({ item, index, onPress, styles }: CategoryCardProps) {
   const opacity    = useSharedValue(0);
   const translateY = useSharedValue(24);
   const scale      = useSharedValue(1);
@@ -60,7 +63,9 @@ const CategoryCard = memo(function CategoryCard({ item, index, onPress }: Catego
         {/* Color accent strip at top */}
         <View style={[styles.cardAccent, { backgroundColor: item.color }]} />
 
-        <Text style={styles.cardIcon}>{item.icon}</Text>
+        <View style={[styles.cardIconWrap, { backgroundColor: `${item.color}1A` }]}>
+          <AppIcon name={item.iconName} size={26} color={item.color} />
+        </View>
         <Text style={styles.cardNameAr}>{item.nameAr}</Text>
         <Text style={styles.cardNameFr}>{item.nameFr}</Text>
 
@@ -76,7 +81,8 @@ const CategoryCard = memo(function CategoryCard({ item, index, onPress }: Catego
 
 // ─── Tasbih banner — slide in from right ─────────────────────────────────────
 
-function TasbihBanner({ onPress }: { onPress: () => void }) {
+function TasbihBanner({ onPress, styles }: { onPress: () => void; styles: ReturnType<typeof makeStyles> }) {
+  const colorsRef  = useTheme();
   const opacity    = useSharedValue(0);
   const translateX = useSharedValue(30);
   const scale      = useSharedValue(1);
@@ -101,12 +107,14 @@ function TasbihBanner({ onPress }: { onPress: () => void }) {
       onPress={onPress}
     >
       <Reanimated.View style={[styles.tasbihBanner, bannerStyle]}>
-        <Text style={styles.tasbihIcon}>📿</Text>
+        <View style={styles.tasbihIconWrap}>
+          <AppIcon name="tasbih" size={24} color={colorsRef.gold} />
+        </View>
         <View style={styles.tasbihTextWrap}>
           <Text style={styles.tasbihTitle}>السبحة الرقمية</Text>
           <Text style={styles.tasbihSub}>سبّح وعُدّ بسهولة</Text>
         </View>
-        <Text style={styles.tasbihArrow}>←</Text>
+        <AppIcon name="back" size={20} color={colorsRef.text.muted} />
       </Reanimated.View>
     </Pressable>
   );
@@ -114,7 +122,7 @@ function TasbihBanner({ onPress }: { onPress: () => void }) {
 
 // ─── Header — fade + slide down ───────────────────────────────────────────────
 
-function Header() {
+function Header({ styles }: { styles: ReturnType<typeof makeStyles> }) {
   const opacity    = useSharedValue(0);
   const translateY = useSharedValue(-16);
 
@@ -139,6 +147,8 @@ function Header() {
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function AdhkarIndex() {
+  const colors = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const router = useRouter();
 
   const handleCategory = (id: string) =>
@@ -148,8 +158,8 @@ export default function AdhkarIndex() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
-      <Header />
-      <TasbihBanner onPress={handleTasbih} />
+      <Header styles={styles} />
+      <TasbihBanner onPress={handleTasbih} styles={styles} />
       <Text style={styles.sectionLabel}>اختر فئة</Text>
 
       <FlashList
@@ -157,7 +167,7 @@ export default function AdhkarIndex() {
         numColumns={2}
         contentContainerStyle={styles.grid}
         renderItem={({ item, index }) => (
-          <CategoryCard item={item} index={index} onPress={handleCategory} />
+          <CategoryCard item={item} index={index} onPress={handleCategory} styles={styles} />
         )}
         keyExtractor={(item) => item.id}
       />
@@ -167,23 +177,25 @@ export default function AdhkarIndex() {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+function makeStyles(c: AppColors) { return StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.bg.primary,
+    backgroundColor: c.bg.primary,
+    paddingTop: 10,
   },
   header: {
     alignItems: 'center',
-    paddingVertical: 16,
+    paddingTop: 12,
+    paddingBottom: 16,
   },
   headerTitle: {
-    color:      colors.text.primary,
+    color:      c.text.primary,
     fontFamily: 'Amiri',
     fontSize:   24,
     fontWeight: 'bold',
   },
   headerSub: {
-    color:      colors.text.muted,
+    color:      c.text.muted,
     fontFamily: 'Amiri',
     fontSize:   14,
     marginTop:  2,
@@ -195,34 +207,38 @@ const styles = StyleSheet.create({
     alignItems:    'center',
     marginHorizontal: 16,
     marginBottom:  16,
-    backgroundColor: colors.bg.card,
+    backgroundColor: c.bg.card,
     borderRadius:  14,
     borderWidth:   1,
-    borderColor:   `${colors.gold}55`,
+    borderColor:   `${c.gold}55`,
     padding:       14,
     gap:           12,
   },
-  tasbihIcon:     { fontSize: 32 },
+  tasbihIconWrap: {
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: `${c.gold}1A`,
+    alignItems: 'center', justifyContent: 'center',
+  },
   tasbihTextWrap: { flex: 1 },
   tasbihTitle: {
-    color:      colors.gold,
+    color:      c.gold,
     fontFamily: 'Amiri',
     fontSize:   18,
     fontWeight: 'bold',
   },
   tasbihSub: {
-    color:      colors.text.secondary,
+    color:      c.text.secondary,
     fontFamily: 'Amiri',
     fontSize:   13,
     marginTop:  2,
   },
   tasbihArrow: {
-    color:    colors.text.muted,
+    color:    c.text.muted,
     fontSize: 18,
   },
 
   sectionLabel: {
-    color:      colors.text.muted,
+    color:      c.text.muted,
     fontFamily: 'Amiri',
     fontSize:   13,
     marginHorizontal: 20,
@@ -237,10 +253,10 @@ const styles = StyleSheet.create({
   card: {
     flex:            1,
     margin:          6,
-    backgroundColor: colors.bg.card,
+    backgroundColor: c.bg.card,
     borderRadius:    16,
     borderWidth:     1,
-    borderColor:     colors.border,
+    borderColor:     c.border,
     padding:         16,
     alignItems:      'center',
     overflow:        'hidden',
@@ -255,13 +271,14 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
   },
-  cardIcon: {
-    fontSize:    36,
+  cardIconWrap: {
+    width: 52, height: 52, borderRadius: 26,
+    alignItems: 'center', justifyContent: 'center',
     marginTop:   8,
     marginBottom: 8,
   },
   cardNameAr: {
-    color:           colors.text.arabic,
+    color:           c.text.arabic,
     fontFamily:      'Amiri',
     fontSize:        16,
     fontWeight:      'bold',
@@ -269,7 +286,7 @@ const styles = StyleSheet.create({
     writingDirection: 'rtl',
   },
   cardNameFr: {
-    color:      colors.text.muted,
+    color:      c.text.muted,
     fontFamily: 'Inter',
     fontSize:   11,
     textAlign:  'center',
@@ -285,4 +302,4 @@ const styles = StyleSheet.create({
     fontFamily: 'Amiri',
     fontSize:   12,
   },
-});
+}); }
