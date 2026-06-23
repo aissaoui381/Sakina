@@ -19,8 +19,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { colors } from '@/constants/colors';
+import { type AppColors } from '@/constants/colors';
+import { useTheme } from '@/hooks/useTheme';
+import { AppIcon } from '@/components/ui/Icon';
 import { getCategoryById, type AdhkarCategory } from '@/lib/adhkar';
+import { useAppStore } from '@/stores/useAppStore';
 
 // ─── Circular progress ring ───────────────────────────────────────────────────
 
@@ -65,10 +68,10 @@ function ProgressRing({ count, target, color }: ProgressRingProps) {
 
 // ─── Completion overlay ───────────────────────────────────────────────────────
 
-function CompletionOverlay({ onPress }: { onPress: () => void }) {
+function CompletionOverlay({ onPress, styles, color }: { onPress: () => void; styles: ReturnType<typeof makeStyles>; color: string }) {
   return (
     <Pressable style={styles.completionOverlay} onPress={onPress}>
-      <Text style={styles.completionIcon}>✓</Text>
+      <AppIcon name="check" size={64} color={color} strokeWidth={2.5} />
       <Text style={styles.completionTitle}>أحسنت!</Text>
       <Text style={styles.completionSub}>اكتملت جميع الأذكار</Text>
       <View style={styles.completionBtn}>
@@ -81,8 +84,13 @@ function CompletionOverlay({ onPress }: { onPress: () => void }) {
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function DhikrReaderScreen() {
+  const colors = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   const { categoryId } = useLocalSearchParams<{ categoryId: string }>();
-  const router = useRouter();
+  const router   = useRouter();
+  const language = useAppStore((s) => s.language);
+  const isRTL    = language !== 'fr';
 
   const category = getCategoryById(categoryId ?? '') as AdhkarCategory | undefined;
 
@@ -199,7 +207,7 @@ export default function DhikrReaderScreen() {
     return (
       <SafeAreaView style={styles.root} edges={['top']}>
         <Pressable style={styles.backBtn} onPress={() => router.back()}>
-          <Text style={styles.backBtnText}>← رجوع</Text>
+          <Text style={styles.backBtnText}>{isRTL ? 'رجوع →' : '← رجوع'}</Text>
         </Pressable>
         <View style={styles.centerState}>
           <Text style={styles.errorText}>فئة غير موجودة</Text>
@@ -222,17 +230,11 @@ export default function DhikrReaderScreen() {
       {/* All UI — pointerEvents box-none so non-button areas fall through to PanResponder */}
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
 
-        {/* Header */}
-        <View style={styles.header} pointerEvents="box-none">
+        {/* Nav bar — back + translit only, breathing room from safe area */}
+        <View style={styles.navBar} pointerEvents="box-none">
           <Pressable style={styles.backBtn} onPress={() => router.back()}>
-            <Text style={styles.backBtnText}>← رجوع</Text>
+            <Text style={styles.backBtnText}>{isRTL ? 'رجوع →' : '← رجوع'}</Text>
           </Pressable>
-          <View style={styles.headerCenter} pointerEvents="none">
-            <Text style={styles.headerTitle}>{category.nameAr}</Text>
-            <Text style={styles.progressText}>
-              {currentIndex + 1} / {category.adhkar.length}
-            </Text>
-          </View>
           <Pressable
             style={styles.translitBtn}
             onPress={() => setShowTranslit((v) => !v)}
@@ -243,18 +245,24 @@ export default function DhikrReaderScreen() {
           </Pressable>
         </View>
 
-        {/* Progress dots */}
-        <View style={styles.dotsRow} pointerEvents="none">
-          {category.adhkar.map((_, i) => (
-            <View
-              key={i}
-              style={[
-                styles.dot,
-                i === currentIndex && { backgroundColor: categoryColor },
-                i < currentIndex && { backgroundColor: `${categoryColor}66` },
-              ]}
-            />
-          ))}
+        {/* Header group — title + counter + dots as one cohesive block */}
+        <View style={styles.headerGroup} pointerEvents="none">
+          <Text style={styles.headerTitle}>{category.nameAr}</Text>
+          <Text style={styles.progressText}>
+            {currentIndex + 1} / {category.adhkar.length}
+          </Text>
+          <View style={styles.dotsRow}>
+            {category.adhkar.map((_, i) => (
+              <View
+                key={i}
+                style={[
+                  styles.dot,
+                  i === currentIndex && { backgroundColor: categoryColor },
+                  i < currentIndex && { backgroundColor: `${categoryColor}66` },
+                ]}
+              />
+            ))}
+          </View>
         </View>
 
         {/* Main dhikr content */}
@@ -281,7 +289,9 @@ export default function DhikrReaderScreen() {
             </Animated.View>
           </View>
           {isCompleted && (
-            <Text style={[styles.completedBadge, { color: categoryColor }]}>✓</Text>
+            <View style={styles.completedBadge}>
+              <AppIcon name="check" size={26} color={categoryColor} strokeWidth={2.5} />
+            </View>
           )}
         </View>
 
@@ -295,95 +305,99 @@ export default function DhikrReaderScreen() {
       </View>
 
       {/* All-done overlay */}
-      {isAllDone && <CompletionOverlay onPress={() => router.back()} />}
+      {isAllDone && <CompletionOverlay onPress={() => router.back()} styles={styles} color={colors.teal.bright} />}
     </SafeAreaView>
   );
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+function makeStyles(c: AppColors) { return StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.bg.overlay,
+    backgroundColor: c.bg.overlay,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  // Nav bar — just back + translit, extra top padding for breathing room
+  navBar: {
+    flexDirection:     'row',
+    alignItems:        'center',
+    justifyContent:    'space-between',
     paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 8,
-    justifyContent: 'space-between',
+    paddingTop:        32,
+    paddingBottom:     6,
   },
   backBtn: {
     padding: 8,
   },
   backBtnText: {
-    color: colors.text.secondary,
+    color:      c.text.secondary,
     fontFamily: 'Amiri',
-    fontSize: 15,
-  },
-  headerCenter: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  headerTitle: {
-    color: colors.text.arabic,
-    fontFamily: 'Amiri',
-    fontSize: 17,
-    fontWeight: 'bold',
-  },
-  progressText: {
-    color: colors.text.muted,
-    fontFamily: 'Inter',
-    fontSize: 12,
-    marginTop: 2,
+    fontSize:   15,
   },
   translitBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.bg.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
+    width:           36,
+    height:          36,
+    borderRadius:    18,
+    backgroundColor: c.bg.card,
+    alignItems:      'center',
+    justifyContent:  'center',
+    borderWidth:     1,
+    borderColor:     c.border,
   },
   translitBtnText: {
-    color: colors.text.muted,
+    color:      c.text.muted,
     fontFamily: 'Inter',
-    fontSize: 14,
+    fontSize:   14,
     fontWeight: 'bold',
   },
   translitBtnActive: {
-    color: colors.teal.bright,
+    color: c.teal.bright,
   },
 
-  // Progress dots
+  // Header group — title + counter + dots, vertically stacked and centered
+  headerGroup: {
+    alignItems:    'center',
+    paddingTop:    8,
+    paddingBottom: 12,
+    gap:           6,
+  },
+  headerTitle: {
+    color:      c.text.arabic,
+    fontFamily: 'Amiri',
+    fontSize:   19,
+    fontWeight: 'bold',
+    textAlign:  'center',
+  },
+  progressText: {
+    color:      c.text.secondary,
+    fontFamily: 'Inter',
+    fontSize:   12,
+  },
+
+  // Progress dots — inside headerGroup, no bottom margin needed
   dotsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
+    flexDirection:   'row',
+    justifyContent:  'center',
     paddingHorizontal: 20,
-    marginBottom: 12,
-    flexWrap: 'wrap',
-    gap: 4,
+    flexWrap:        'wrap',
+    gap:             4,
   },
   dot: {
-    width: 5,
-    height: 5,
+    width:        5,
+    height:       5,
     borderRadius: 2.5,
-    backgroundColor: colors.bg.card,
+    backgroundColor: c.bg.card,
   },
 
-  // Dhikr area
+  // Dhikr area — vertically centered in remaining space
   dhikrArea: {
-    flex: 1,
-    justifyContent: 'center',
+    flex:              1,
+    justifyContent:    'center',
     paddingHorizontal: 28,
-    paddingVertical: 16,
+    paddingVertical:   8,
   },
   arabicText: {
-    color: colors.text.arabic,
+    color: c.text.arabic,
     fontFamily: 'Amiri',
     fontSize: 26,
     lineHeight: 50,
@@ -392,7 +406,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   translitText: {
-    color: colors.text.muted,
+    color: c.text.muted,
     fontFamily: 'Inter',
     fontSize: 13,
     lineHeight: 22,
@@ -402,7 +416,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   translationText: {
-    color: colors.text.secondary,
+    color: c.text.secondary,
     fontFamily: 'Inter',
     fontSize: 13,
     lineHeight: 21,
@@ -429,24 +443,24 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   countCurrent: {
-    color: colors.text.primary,
+    color: c.text.primary,
     fontFamily: 'Inter',
     fontSize: 22,
     fontWeight: 'bold',
   },
   countSeparator: {
-    color: colors.text.muted,
+    color: c.text.muted,
     fontFamily: 'Inter',
     fontSize: 14,
   },
   countTarget: {
-    color: colors.text.muted,
+    color: c.text.muted,
     fontFamily: 'Inter',
     fontSize: 14,
   },
   completedBadge: {
-    fontSize: 28,
-    fontWeight: 'bold',
+    marginTop: 8,
+    alignItems: 'center',
   },
 
   // Footer
@@ -457,19 +471,19 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   translationAr: {
-    color: colors.gold,
+    color: c.gold,
     fontFamily: 'Amiri',
     fontSize: 14,
     textAlign: 'center',
   },
   referenceText: {
-    color: colors.text.muted,
+    color: c.text.muted,
     fontFamily: 'Amiri',
     fontSize: 12,
     textAlign: 'center',
   },
   swipeHint: {
-    color: `${colors.text.muted}88`,
+    color: `${c.text.muted}88`,
     fontFamily: 'Amiri',
     fontSize: 11,
     marginTop: 6,
@@ -479,35 +493,35 @@ const styles = StyleSheet.create({
   // Completion
   completionOverlay: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: `${colors.bg.overlay}EE`,
+    backgroundColor: `${c.bg.overlay}EE`,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
   },
   completionIcon: {
     fontSize: 64,
-    color: colors.teal.bright,
+    color: c.teal.bright,
   },
   completionTitle: {
-    color: colors.text.arabic,
+    color: c.text.arabic,
     fontFamily: 'Amiri',
     fontSize: 32,
     fontWeight: 'bold',
   },
   completionSub: {
-    color: colors.text.secondary,
+    color: c.text.secondary,
     fontFamily: 'Amiri',
     fontSize: 17,
   },
   completionBtn: {
     marginTop: 16,
-    backgroundColor: colors.teal.DEFAULT,
+    backgroundColor: c.teal.DEFAULT,
     paddingHorizontal: 40,
     paddingVertical: 12,
     borderRadius: 12,
   },
   completionBtnText: {
-    color: colors.teal.bright,
+    color: c.teal.bright,
     fontFamily: 'Amiri',
     fontSize: 18,
     fontWeight: 'bold',
@@ -519,8 +533,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   errorText: {
-    color: colors.text.secondary,
+    color: c.text.secondary,
     fontFamily: 'Amiri',
     fontSize: 16,
   },
-});
+}); }

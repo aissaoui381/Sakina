@@ -1,12 +1,14 @@
 import * as Location from 'expo-location';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { useAppStore } from '@/stores/useAppStore';
 import { colors } from '@/constants/colors';
+import { AppIcon } from '@/components/ui/Icon';
 
 type PermissionState = 'idle' | 'loading' | 'denied' | 'error';
 
@@ -15,6 +17,8 @@ export default function LocationScreen() {
   const { t } = useTranslation();
   const setOnboardingData = useAppStore((s) => s.setOnboardingData);
   const [state, setState] = useState<PermissionState>('idle');
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromSettings = from === 'settings';
 
   async function handleAllowLocation() {
     if (Platform.OS === 'web') {
@@ -30,23 +34,33 @@ export default function LocationScreen() {
         return;
       }
 
-      const position = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
+      // Race against a 15-second timeout — GPS can hang on some Android devices
+      const TIMEOUT_MS = 15_000;
+      const position = await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS),
+        ),
+      ]);
 
-      const [place] = await Location.reverseGeocodeAsync({
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-      });
-
-      const city =
-        place?.city ??
-        place?.district ??
-        place?.subregion ??
-        place?.region ??
-        '';
-
-      const country = place?.isoCountryCode ?? 'DZ';
+      // Geocoding is best-effort — if it fails, continue with empty city
+      let city = '';
+      let country = 'DZ';
+      try {
+        const [place] = await Location.reverseGeocodeAsync({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        });
+        city =
+          place?.city ??
+          place?.district ??
+          place?.subregion ??
+          place?.region ??
+          '';
+        country = place?.isoCountryCode ?? 'DZ';
+      } catch {
+        // Geocoding failed (no network or unavailable) — coords are still valid
+      }
 
       setOnboardingData({
         latitude: position.coords.latitude,
@@ -55,7 +69,11 @@ export default function LocationScreen() {
         country,
       });
 
-      router.push('/onboarding/calculation');
+      if (fromSettings) {
+        router.back();
+      } else {
+        router.push('/onboarding/calculation');
+      }
     } catch {
       setState('error');
     }
@@ -75,22 +93,22 @@ export default function LocationScreen() {
 
       {/* Illustration */}
       <View style={styles.center}>
-        <View style={styles.pinCircle}>
-          <Text style={{ fontSize: 56 }}>📍</Text>
-        </View>
+        <Animated.View entering={ZoomIn.delay(60).springify().damping(14)} style={styles.pinCircle}>
+          <AppIcon name="location" size={52} color={colors.teal.bright} strokeWidth={1.5} />
+        </Animated.View>
 
-        <View style={styles.copyBlock}>
+        <Animated.View entering={FadeInDown.delay(200).springify().damping(18)} style={styles.copyBlock}>
           <Text style={[styles.title, { writingDirection: 'rtl' }]}>
             {t('onboarding.locationTitle')}
           </Text>
           <Text style={styles.subtitle}>{t('onboarding.locationDesc')}</Text>
-        </View>
+        </Animated.View>
 
         {/* Denied / error feedback */}
         {state === 'denied' && (
           <View style={styles.errorBox}>
             <Text style={styles.errorText}>
-              {'⚠️ '} تم رفض الإذن. يمكنك إدخال مدينتك يدوياً.
+              تم رفض الإذن. يمكنك إدخال مدينتك يدوياً.
             </Text>
           </View>
         )}
@@ -102,7 +120,7 @@ export default function LocationScreen() {
       </View>
 
       {/* Actions */}
-      <View style={{ gap: 12 }}>
+      <Animated.View entering={FadeInDown.delay(340).springify().damping(18)} style={{ gap: 12 }}>
         <Pressable
           onPress={handleAllowLocation}
           disabled={state === 'loading'}
@@ -116,12 +134,16 @@ export default function LocationScreen() {
         </Pressable>
 
         <Pressable
-          onPress={() => router.push('/onboarding/city-search')}
+          onPress={() => router.push(
+            fromSettings
+              ? { pathname: '/onboarding/city-search', params: { from: 'settings' } }
+              : '/onboarding/city-search'
+          )}
           style={({ pressed }) => [styles.secondaryBtn, pressed && { opacity: 0.7 }]}
         >
           <Text style={styles.secondaryBtnText}>{t('onboarding.enterManually')}</Text>
         </Pressable>
-      </View>
+      </Animated.View>
     </View>
   );
 }

@@ -1,10 +1,12 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { colors } from '@/constants/colors';
+import { AppIcon } from '@/components/ui/Icon';
 import {
   getDefaultMethod,
   PRAYER_METHODS,
@@ -18,7 +20,6 @@ export default function CalculationScreen() {
   const language = useAppStore((s) => s.language);
   const onboarding = useAppStore((s) => s.onboarding);
   const setOnboardingData = useAppStore((s) => s.setOnboardingData);
-  const setOnboarded = useAppStore((s) => s.setOnboarded);
 
   const country = onboarding.country ?? 'DZ';
 
@@ -37,8 +38,7 @@ export default function CalculationScreen() {
 
   function handleSave() {
     setOnboardingData({ calculationMethod: method, madhab });
-    setOnboarded(true);
-    router.replace('/(tabs)/home');
+    router.push('/onboarding/athan-sound');
   }
 
   return (
@@ -57,6 +57,7 @@ export default function CalculationScreen() {
           <Text style={styles.backText}>{'←'}</Text>
         </Pressable>
 
+        <Animated.View entering={FadeInDown.delay(0).springify().damping(18)}>
         <Text
           style={[
             styles.title,
@@ -67,17 +68,18 @@ export default function CalculationScreen() {
         </Text>
         <Text style={styles.subtitle}>
           {country === 'DZ' || country === 'MA'
-            ? 'رابطة العالم الإسلامي مُوصى بها للجزائر والمغرب ✓'
+            ? 'رابطة العالم الإسلامي مُوصى بها للجزائر والمغرب'
             : 'Choose the method used in your region'}
         </Text>
+        </Animated.View>
 
         {/* Method list */}
         <View style={{ gap: 12, marginBottom: 32 }}>
-          {PRAYER_METHODS.map((m) => {
+          {PRAYER_METHODS.map((m, mi) => {
             const selected = method === m.key;
             return (
+              <Animated.View key={m.key} entering={FadeInDown.delay(80 + mi * 55).springify().damping(18)}>
               <Pressable
-                key={m.key}
                 onPress={() => setMethod(m.key)}
                 style={({ pressed }) => [
                   styles.methodRow,
@@ -113,14 +115,15 @@ export default function CalculationScreen() {
                   <Text style={styles.methodRegion}>{m.region}</Text>
                 </View>
 
-                {selected && <Text style={styles.checkMark}>✓</Text>}
+                {selected && <AppIcon name="check" size={18} color={colors.teal.bright} strokeWidth={2.5} />}
               </Pressable>
+              </Animated.View>
             );
           })}
         </View>
 
         {/* Madhab toggle */}
-        <View style={{ marginBottom: 8 }}>
+        <Animated.View entering={FadeInDown.delay(500).springify().damping(18)} style={{ marginBottom: 8 }}>
           <Text
             style={[
               styles.madhabLabel,
@@ -163,7 +166,7 @@ export default function CalculationScreen() {
               </Pressable>
             ))}
           </View>
-        </View>
+        </Animated.View>
       </ScrollView>
 
       {/* Sticky save button */}

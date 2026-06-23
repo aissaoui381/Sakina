@@ -13,17 +13,18 @@ import { useTranslation } from 'react-i18next';
 
 import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
+import { AppIcon, type IconName } from '@/components/ui/Icon';
 import type { PrayerName, PrayerTimesResult } from '@/lib/prayerTimes';
 
 const ROWS: PrayerName[] = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
-const ICON: Record<PrayerName, string> = {
-  fajr:    '🌄',
-  sunrise: '🌅',
-  dhuhr:   '☀️',
-  asr:     '⛅',
-  maghrib: '🌇',
-  isha:    '🌙',
+const ICON: Record<PrayerName, IconName> = {
+  fajr:    'sunrise',
+  sunrise: 'sun',
+  dhuhr:   'sun',
+  asr:     'sunset',
+  maghrib: 'sunset',
+  isha:    'moon',
 };
 
 type LogStatus = 'on_time' | 'late' | 'congregation' | null;
@@ -40,14 +41,14 @@ function CheckCircle({ status }: { status: LogStatus }) {
   if (status === 'on_time' || status === 'congregation') {
     return (
       <View style={[styles.check, { backgroundColor: colors.success, borderColor: colors.success }]}>
-        <Text style={styles.checkMark}>✓</Text>
+        <AppIcon name="check" size={14} color={colors.white} strokeWidth={3} />
       </View>
     );
   }
   if (status === 'late') {
     return (
       <View style={[styles.check, { backgroundColor: colors.warning, borderColor: colors.warning }]}>
-        <Text style={styles.checkMark}>✓</Text>
+        <AppIcon name="check" size={14} color={colors.white} strokeWidth={3} />
       </View>
     );
   }
@@ -86,7 +87,11 @@ function PrayerListCardBase({
                 {isCurrent && <View style={styles.accent} />}
 
                 <View style={styles.iconChip}>
-                  <Text style={{ fontSize: 15 }}>{ICON[prayer]}</Text>
+                  <AppIcon
+                    name={ICON[prayer]}
+                    size={16}
+                    color={isCurrent ? colors.teal.bright : colors.text.secondary}
+                  />
                 </View>
 
                 <Text

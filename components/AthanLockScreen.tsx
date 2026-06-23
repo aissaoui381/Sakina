@@ -18,6 +18,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
+import { AppIcon } from '@/components/ui/Icon';
 import type { PrayerName } from '@/lib/prayerTimes';
 
 // ─── Shared constants ──────────────────────────────────────────────────────────
@@ -35,12 +36,12 @@ export const ATHAN_ACTION_SNOOZE  = 'SNOOZE_5' as const;
 export const ATHAN_ACTIONS: Notifications.NotificationAction[] = [
   {
     identifier: ATHAN_ACTION_DISMISS,
-    buttonTitle: 'تم ✓',
+    buttonTitle: 'تم',
     options: { isDestructive: false, isAuthenticationRequired: false },
   },
   {
     identifier: ATHAN_ACTION_SNOOZE,
-    buttonTitle: 'تذكيرني ⏰',
+    buttonTitle: 'تذكيرني',
     options: { isDestructive: false, isAuthenticationRequired: false },
   },
 ];
@@ -108,15 +109,15 @@ interface PreviewProps {
 export function AthanNotificationPreview({ prayer, time }: PreviewProps) {
   const isFajr = prayer === 'fajr';
   const body = isFajr
-    ? `${time} — الصلاة خير من النوم 🌙`
-    : `${time} — حان وقت الصلاة 🤲`;
+    ? `${time} — الصلاة خير من النوم`
+    : `${time} — حان وقت الصلاة`;
 
   return (
     <View style={styles.card}>
       {/* App icon row */}
       <View style={styles.appRow}>
         <View style={styles.appIcon}>
-          <Text style={{ fontSize: 16 }}>🕌</Text>
+          <AppIcon name="moon" size={15} color={colors.white} />
         </View>
         <Text style={styles.appName}>سكينة</Text>
         <Text style={styles.appTime}>الآن</Text>

@@ -20,6 +20,7 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppIcon } from '@/components/ui/Icon';
 import Svg, {
   Circle,
   Defs,
@@ -31,8 +32,8 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 
-import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
+import { useTheme } from '@/hooks/useTheme';
 import { toWesternDigits } from '@/lib/arabicNumerals';
 import { QiblaDial } from '@/components/QiblaDial';
 
@@ -79,13 +80,14 @@ function BellOffIcon() {
 }
 
 function CrownIcon() {
+  const { gold } = useTheme();
   return (
     <Svg width={15} height={15} viewBox="0 0 16 16">
       <Path
         d="M 2 11 L 2.9 4.6 L 5.8 7.4 L 8 3.4 L 10.2 7.4 L 13.1 4.6 L 14 11 Z"
-        fill={colors.gold}
+        fill={gold}
       />
-      <Rect x={2.6} y={12} width={10.8} height={1.8} rx={0.9} fill={colors.gold} />
+      <Rect x={2.6} y={12} width={10.8} height={1.8} rx={0.9} fill={gold} />
     </Svg>
   );
 }
@@ -113,6 +115,7 @@ function CogIcon() {
 }
 
 function PrayerMatIcon() {
+  const { gold } = useTheme();
   return (
     <Svg width={22} height={26} viewBox="0 0 22 26">
       <Rect x={2} y={1.5} width={18} height={23} rx={2.5}
@@ -122,7 +125,7 @@ function PrayerMatIcon() {
         d="M 6 19 L 6 11 Q 6 6 11 5 Q 16 6 16 11 L 16 19"
         stroke="rgba(255,255,255,0.75)" strokeWidth={1.2} fill="none" strokeLinecap="round"
       />
-      <Circle cx={11} cy={11.5} r={1.2} fill={colors.gold} />
+      <Circle cx={11} cy={11.5} r={1.2} fill={gold} />
     </Svg>
   );
 }
@@ -130,11 +133,9 @@ function PrayerMatIcon() {
 // ─── Background: emerald gradient + mosque silhouette ──────────────────────────
 
 function HeroBackdrop() {
+  const colors = useTheme();
   return (
     <View style={StyleSheet.absoluteFill}>
-      {/* Solid midnight-navy base on a plain View — a View ALWAYS fills its
-          parent, so the card can never show gaps even if SVG sizing
-          misbehaves on a device (the bug from the marked screenshot). */}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg.card }]} />
 
       {/* Decorative artwork in ONE fixed viewBox, preserveAspectRatio "slice"
@@ -210,7 +211,7 @@ function HomeHeroBase({
       {/* ── Top navigation row ── */}
       <View style={styles.topRow}>
         <View style={styles.locationPill}>
-          <Text style={{ fontSize: 11 }}>📍</Text>
+          <AppIcon name="location" size={12} color="#FFFFFF" />
           <Text style={styles.locationText} numberOfLines={1}>{city || '—'}</Text>
         </View>
 
@@ -283,8 +284,7 @@ function HomeHeroBase({
             }}
             style={({ pressed }) => [pressed && { opacity: 0.8, transform: [{ scale: 0.96 }] }]}
           >
-            {/* 112 fits the 0.4 column on 360dp screens without spilling */}
-            <QiblaDial size={112} />
+            <QiblaDial size={130} />
 
             {/* expand glyph → full Qibla screen */}
             <View style={styles.expandBadge} pointerEvents="none">
@@ -381,8 +381,8 @@ const styles = StyleSheet.create({
     gap:        4,
   },
   compassCol: {
-    flex:           0.4,
-    maxWidth:       140,
+    flex:           0.43,
+    maxWidth:       148,
     alignItems:     'center',
     justifyContent: 'center',
   },

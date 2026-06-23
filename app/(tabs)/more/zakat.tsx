@@ -16,10 +16,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
+import { AppIcon } from '@/components/ui/Icon';
 import { useAppStore } from '@/stores/useAppStore';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
@@ -137,21 +139,32 @@ export default function ZakatScreen() {
       >
 
         {/* Nisab info */}
-        <View style={[styles.nisabCard, aboveNisab ? styles.nisabCardGreen : styles.nisabCardAmber]}>
+        <Animated.View entering={FadeInDown.delay(80).springify().damping(18)} style={[styles.nisabCard, aboveNisab ? styles.nisabCardGreen : styles.nisabCardAmber]}>
           <View style={{ flex: 1 }}>
             <Text style={styles.nisabLabel}>{isFr ? 'Seuil nisab (85g or)' : 'نصاب الزكاة (85 جرام ذهب)'}</Text>
             <Text style={styles.nisabValue}>{fmt(NISAB_DZD)} {currency}</Text>
           </View>
-          <Text style={styles.nisabStatus}>
-            {totalWealth === 0
-              ? '?'
-              : aboveNisab
-              ? (isFr ? '✓ Au-dessus' : '✓ فوق النصاب')
-              : (isFr ? '✗ En-dessous' : '✗ دون النصاب')}
-          </Text>
-        </View>
+          <View style={styles.nisabStatusRow}>
+            {totalWealth !== 0 && (
+              <AppIcon
+                name={aboveNisab ? 'check' : 'close'}
+                size={14}
+                color={aboveNisab ? colors.success : colors.error}
+                strokeWidth={2.5}
+              />
+            )}
+            <Text style={styles.nisabStatus}>
+              {totalWealth === 0
+                ? '?'
+                : aboveNisab
+                ? (isFr ? 'Au-dessus' : 'فوق النصاب')
+                : (isFr ? 'En-dessous' : 'دون النصاب')}
+            </Text>
+          </View>
+        </Animated.View>
 
         {/* Input section */}
+        <Animated.View entering={FadeInDown.delay(160).springify().damping(18)}>
         <Text style={styles.sectionLabel}>
           {isFr ? 'Votre richesse' : 'ثروتك'}
         </Text>
@@ -187,8 +200,10 @@ export default function ZakatScreen() {
             currency={currency}
           />
         </View>
+        </Animated.View>
 
         {/* Deductions */}
+        <Animated.View entering={FadeInDown.delay(240).springify().damping(18)}>
         <Text style={styles.sectionLabel}>
           {isFr ? 'Déductions (dettes immédiates)' : 'خصومات (ديون مستحقة)'}
         </Text>
@@ -200,9 +215,10 @@ export default function ZakatScreen() {
             currency={currency}
           />
         </View>
+        </Animated.View>
 
         {/* Result */}
-        <View style={[styles.resultCard, aboveNisab ? styles.resultCardActive : null]}>
+        <Animated.View entering={FadeInDown.delay(320).springify().damping(18)} style={[styles.resultCard, aboveNisab ? styles.resultCardActive : null]}>
           <View style={styles.resultRow}>
             <Text style={styles.resultLabel}>{isFr ? 'Richesse totale nette' : 'إجمالي الثروة'}</Text>
             <Text style={styles.resultValue}>{fmt(totalWealth)} {currency}</Text>
@@ -221,16 +237,16 @@ export default function ZakatScreen() {
               {fmt(zakatDue)} {currency}
             </Text>
           </View>
-        </View>
+        </Animated.View>
 
         {/* Disclaimer */}
-        <View style={styles.disclaimer}>
+        <Animated.View entering={FadeInDown.delay(400).springify().damping(18)} style={styles.disclaimer}>
           <Text style={styles.disclaimerText}>
             {isFr
               ? `Prix or utilisé: ${fmt(GOLD_PRICE_DZD_PER_GRAM)} DZD/g — mis à jour manuellement. Consultez un savant pour confirmer les calculs.`
               : `سعر الذهب المستخدم: ${fmt(GOLD_PRICE_DZD_PER_GRAM)} دج/جرام — يُحدَّث يدوياً. استشر عالماً للتأكد من الحسابات.`}
           </Text>
-        </View>
+        </Animated.View>
 
       </ScrollView>
     </View>
@@ -270,6 +286,7 @@ const styles = StyleSheet.create({
   nisabLabel:  { fontFamily: fonts.arabic, fontSize: 13, color: colors.text.secondary, lineHeight: 20 },
   nisabValue:  { fontFamily: fonts.latin, fontSize: 18, color: colors.text.primary, fontWeight: '600', marginTop: 2 },
   nisabStatus: { fontFamily: fonts.arabic, fontSize: 13, color: colors.text.secondary, lineHeight: 20 },
+  nisabStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
 
   sectionLabel: {
     fontFamily:    fonts.arabic,

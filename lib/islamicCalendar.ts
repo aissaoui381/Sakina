@@ -1,6 +1,8 @@
 // Pure Hijri calendar math — no external APIs, no side effects.
 // Uses the same Kuwaiti/Tabular algorithm as lib/hijriDate.ts.
 
+import type { IconName } from '@/components/ui/Icon';
+
 // ─── Month names ──────────────────────────────────────────────────────────────
 
 export const HIJRI_MONTHS_AR = [
@@ -29,13 +31,16 @@ export const GREG_MONTHS_FR = [
 
 /** Gregorian → Julian Day Number */
 function gregToJulian(gy: number, gm: number, gd: number): number {
+  const a = Math.floor((14 - gm) / 12);
+  const y = gy + 4800 - a;
+  const m = gm + 12 * a - 3;
   return (
-    Math.floor((14 - gm) / 12) * (-1) +
-    Math.floor(gy + 4800 - Math.floor((14 - gm) / 12)) * 365 +
-    Math.floor((gy + 4800 - Math.floor((14 - gm) / 12)) / 4) -
-    Math.floor((gy + 4800 - Math.floor((14 - gm) / 12)) / 100) +
-    Math.floor((gy + 4800 - Math.floor((14 - gm) / 12)) / 400) +
-    gd -
+    gd +
+    Math.floor((153 * m + 2) / 5) +
+    365 * y +
+    Math.floor(y / 4) -
+    Math.floor(y / 100) +
+    Math.floor(y / 400) -
     32045
   );
 }
@@ -120,7 +125,7 @@ export interface IslamicEvent {
   hijriMonth: number;
   hijriDay:   number;
   color:      string;
-  icon:       string;
+  icon:       IconName;
 }
 
 const GOLD   = '#C9A84C';
@@ -134,70 +139,70 @@ export const ISLAMIC_EVENTS: IslamicEvent[] = [
     nameAr: 'رأس السنة الهجرية',
     nameFr: 'Nouvel An Hégirien',
     hijriMonth: 1, hijriDay: 1,
-    color: GOLD, icon: '🌙',
+    color: GOLD, icon: 'moon',
   },
   {
     key: 'ashura',
     nameAr: 'عاشوراء',
     nameFr: 'Achoura',
     hijriMonth: 1, hijriDay: 10,
-    color: PURPLE, icon: '🤲',
+    color: PURPLE, icon: 'adhkar',
   },
   {
     key: 'mawlid',
     nameAr: 'المولد النبوي الشريف',
     nameFr: 'Mawlid an-Nabawi',
     hijriMonth: 3, hijriDay: 12,
-    color: GREEN, icon: '☪️',
+    color: GREEN, icon: 'star',
   },
   {
     key: 'isra_miraj',
     nameAr: 'الإسراء والمعراج',
     nameFr: "Al-Isra' wal-Mi'raj",
     hijriMonth: 7, hijriDay: 27,
-    color: PURPLE, icon: '✨',
+    color: PURPLE, icon: 'sparkle',
   },
   {
     key: 'nisf_shaban',
     nameAr: 'ليلة النصف من شعبان',
     nameFr: 'Nuit du Mi-Chaabane',
     hijriMonth: 8, hijriDay: 15,
-    color: GOLD, icon: '🌟',
+    color: GOLD, icon: 'star',
   },
   {
     key: 'ramadan_start',
     nameAr: 'أول رمضان',
     nameFr: 'Début du Ramadan',
     hijriMonth: 9, hijriDay: 1,
-    color: TEAL, icon: '🌙',
+    color: TEAL, icon: 'moon',
   },
   {
     key: 'laylat_qadr',
     nameAr: 'ليلة القدر',
     nameFr: 'Laylat al-Qadr',
     hijriMonth: 9, hijriDay: 27,
-    color: GOLD, icon: '⭐',
+    color: GOLD, icon: 'star',
   },
   {
     key: 'eid_fitr',
     nameAr: 'عيد الفطر',
     nameFr: 'Aïd al-Fitr',
     hijriMonth: 10, hijriDay: 1,
-    color: GOLD, icon: '🎉',
+    color: GOLD, icon: 'sparkle',
   },
   {
     key: 'arafah',
     nameAr: 'يوم عرفة',
     nameFr: "Jour d'Arafat",
     hijriMonth: 12, hijriDay: 9,
-    color: GREEN, icon: '🕋',
+    color: GREEN, icon: 'kaaba',
   },
   {
     key: 'eid_adha',
     nameAr: 'عيد الأضحى',
     nameFr: 'Aïd al-Adha',
     hijriMonth: 12, hijriDay: 10,
-    color: GOLD, icon: '🐑',
+    color: GOLD, icon: 'star',
   },
 ];
 

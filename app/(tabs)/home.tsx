@@ -22,8 +22,8 @@ import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { colors } from '@/constants/colors';
 import { fonts } from '@/constants/fonts';
+import { useTheme } from '@/hooks/useTheme';
 import { getVerseOfTheDay } from '@/constants/dailyVerses';
 import { getHijriDate } from '@/lib/hijriDate';
 import { usePrayerTimes } from '@/hooks/usePrayerTimes';
@@ -33,6 +33,7 @@ import { HomeHero } from '@/components/HomeHero';
 import { PrayerListCard } from '@/components/PrayerListCard';
 import { FeatureGrid, type FeatureItem } from '@/components/FeatureGrid';
 import { NextEventCard } from '@/components/NextEventCard';
+import { AppIcon, type IconName } from '@/components/ui/Icon';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -68,6 +69,7 @@ export default function HomeScreen() {
   const onboarding   = useAppStore((s) => s.onboarding);
   const language     = useAppStore((s) => s.language);
   const isFr         = language === 'fr';
+  const colors       = useTheme();
 
   const { today, nextPrayer, countdown, currentPrayer, formatTime, loading } =
     usePrayerTimes();
@@ -118,14 +120,14 @@ export default function HomeScreen() {
 
   // ── Feature grid items (translated) ─────────────────────────────────────────
   const gridItems = useMemo<FeatureItem[]>(() => [
-    { key: 'quran',    label: t('nav.quran'),       emoji: '📖', route: '/(tabs)/quran' },
-    { key: 'adhkar',   label: t('nav.adhkar'),      emoji: '🤲', route: '/(tabs)/adhkar' },
-    { key: 'tasbih',   label: t('home.tasbih'),     emoji: '📿', route: '/(tabs)/adhkar/tasbih' },
-    { key: 'qibla',    label: t('nav.qibla'),       emoji: '🧭', route: '/(tabs)/qibla' },
-    { key: 'tracker',  label: t('nav.tracker'),     emoji: '📊', route: '/(tabs)/tracker' },
-    { key: 'calendar', label: t('home.calendar'),   emoji: '🗓️', route: '/(tabs)/more/calendar' },
-    { key: 'zakat',    label: t('home.zakat'),      emoji: '💰', route: '/(tabs)/more/zakat' },
-    { key: 'settings', label: t('common.settings'), emoji: '⚙️', route: '/(tabs)/more/settings' },
+    { key: 'quran',    label: t('nav.quran'),       icon: 'quran',    route: '/(tabs)/quran' },
+    { key: 'adhkar',   label: t('nav.adhkar'),      icon: 'adhkar',   route: '/(tabs)/adhkar' },
+    { key: 'tasbih',   label: t('home.tasbih'),     icon: 'tasbih',   route: '/(tabs)/adhkar/tasbih' },
+    { key: 'qibla',    label: t('nav.qibla'),       icon: 'qibla',    route: '/(tabs)/qibla' },
+    { key: 'tracker',  label: t('nav.tracker'),     icon: 'tracker',  route: '/(tabs)/tracker' },
+    { key: 'calendar', label: t('home.calendar'),   icon: 'calendar', route: '/(tabs)/more/calendar' },
+    { key: 'zakat',    label: t('home.zakat'),      icon: 'zakat',    route: '/(tabs)/more/zakat' },
+    { key: 'settings', label: t('common.settings'), icon: 'settings', route: '/(tabs)/more/settings' },
   ], [t]);
 
   // ── Gregorian date string ───────────────────────────────────────────────────
@@ -231,10 +233,10 @@ export default function HomeScreen() {
 
 // ─── Log Modal ────────────────────────────────────────────────────────────────
 
-const LOG_OPTIONS: { status: LogStatus; labelAr: string; emoji: string }[] = [
-  { status: 'on_time',      labelAr: 'على الوقت',     emoji: '✅' },
-  { status: 'congregation', labelAr: 'مع الجماعة',    emoji: '🕌' },
-  { status: 'late',         labelAr: 'متأخر',          emoji: '⏱️' },
+const LOG_OPTIONS: { status: LogStatus; labelAr: string; icon: IconName }[] = [
+  { status: 'on_time',      labelAr: 'على الوقت',     icon: 'check' },
+  { status: 'congregation', labelAr: 'مع الجماعة',    icon: 'congregation' },
+  { status: 'late',         labelAr: 'متأخر',          icon: 'clock' },
 ];
 
 function LogModal({
@@ -248,6 +250,7 @@ function LogModal({
   onSave: (status: LogStatus) => Promise<void>;
   onClose: () => void;
 }) {
+  const colors = useTheme();
   // Reanimated spring: UI feels physical, not mechanical
   const translateY = useSharedValue(320);
   const opacity    = useSharedValue(0);
@@ -321,7 +324,7 @@ function LogModal({
               تسجيل {PRAYER_NAME_AR[prayer]}
             </Text>
 
-            {LOG_OPTIONS.map(({ status, labelAr, emoji }) => {
+            {LOG_OPTIONS.map(({ status, labelAr, icon }) => {
               const isSelected = currentStatus === status;
               return (
                 <Pressable
@@ -347,7 +350,13 @@ function LogModal({
                     opacity: pressed ? 0.85 : 1,
                   })}
                 >
-                  <Text style={{ fontSize: 20, marginLeft: 12 }}>{emoji}</Text>
+                  <View style={{ marginLeft: 12 }}>
+                    <AppIcon
+                      name={icon}
+                      size={20}
+                      color={isSelected ? colors.teal.bright : colors.text.secondary}
+                    />
+                  </View>
                   <Text
                     style={{
                       fontFamily: fonts.arabic,
@@ -379,6 +388,7 @@ function VerseOfTheDayCard({
   verse: ReturnType<typeof getVerseOfTheDay>;
   isFr: boolean;
 }) {
+  const colors = useTheme();
   const handleShare = useCallback(async () => {
     const message = `${verse.arabic}\n\n${isFr ? verse.translation : ''}\n— ${verse.referenceAr}`;
     await Share.share({ message });
@@ -423,7 +433,7 @@ function VerseOfTheDayCard({
             transform: [{ scale: pressed ? 0.88 : 1 }],
           })}
         >
-          <Text style={{ fontSize: 16 }}>📤</Text>
+          <AppIcon name="share" size={18} color={colors.gold} />
         </Pressable>
       </View>
 
@@ -483,6 +493,7 @@ function DailyProgressCard({
   loggedCount: number;
   onPress: () => void;
 }) {
+  const colors = useTheme();
   const { t } = useTranslation();
   const shimmerAnim = useSharedValue(0);
 
@@ -546,7 +557,8 @@ function DailyProgressCard({
         </View>
 
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
-          <Text style={{ fontSize: 18 }}>🔥</Text>
+          <AppIcon name="streak" size={18} color={colors.gold} />
+
           <Text
             style={{
               fontFamily: fonts.arabic,

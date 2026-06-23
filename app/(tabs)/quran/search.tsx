@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '@/constants/colors';
+import { AppIcon } from '@/components/ui/Icon';
 import { searchVerses, getTranslationId, type SearchResult } from '@/lib/api/quran';
 import { useAppStore } from '@/stores/useAppStore';
 
@@ -133,7 +134,9 @@ export default function QuranSearchScreen() {
     if (searched && results.length === 0) {
       return (
         <View style={styles.centerBox}>
-          <Text style={styles.emptyIcon}>🔍</Text>
+          <View style={styles.emptyIcon}>
+            <AppIcon name="search" size={40} color={colors.text.muted} />
+          </View>
           <Text style={styles.emptyTitle}>لا نتائج</Text>
           <Text style={styles.emptyBody}>حاول بكلمة أخرى</Text>
         </View>
@@ -186,7 +189,7 @@ export default function QuranSearchScreen() {
               inputRef.current?.focus();
             }}
           >
-            <Text style={styles.clearIcon}>✕</Text>
+            <AppIcon name="close" size={18} color={colors.text.muted} />
           </Pressable>
         )}
       </View>
@@ -327,7 +330,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
   },
   emptyIcon: {
-    fontSize: 40,
+    alignItems: 'center',
     marginBottom: 12,
   },
   emptyTitle: {
