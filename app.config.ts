@@ -46,6 +46,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'POST_NOTIFICATIONS',
       'FOREGROUND_SERVICE',
     ],
+    // Durably strip permissions some libs (e.g. expo-audio) merge in but we don't
+    // use. Expo emits `tools:node="remove"` for each on every prebuild, so these
+    // survive `expo prebuild --clean` (unlike hand edits to AndroidManifest.xml).
+    // RECORD_AUDIO: playback only, no mic. SYSTEM_ALERT_WINDOW: lock-screen athan
+    // uses USE_FULL_SCREEN_INTENT, not draw-over-apps (overlay/clickjacking risk).
+    blockedPermissions: [
+      'android.permission.RECORD_AUDIO',
+      'android.permission.SYSTEM_ALERT_WINDOW',
+    ],
   },
   web: {
     output: 'static',
