@@ -116,7 +116,7 @@ export const arDZ = {
     resetConfirm:       'عاود من جديد',
     about:              'على التطبيق',
     version:            'الإصدار',
-    madeWith:           'صُنع بـ للأمة',
+    madeWith:           'صنع بكل حب للأمة الإسلامية',
     chooseLanguage:     'اختار لغة',
     hour:               'ساعة',
     minute:             'دقيقة',

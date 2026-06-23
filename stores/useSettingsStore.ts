@@ -5,7 +5,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { PrayerName } from '@/lib/prayerTimes';
 
 export type TimeFormat = '12h' | '24h';
-export type CompassDialStyle   = 'classic' | 'minimal' | 'geometric';
+export type CompassDialStyle   = 'classic' | 'minimal' | 'geometric' | 'astrolabe' | 'marble';
 export type AthanGlowColor    = 'teal' | 'gold' | 'green' | 'purple';
 export type AthanTextAnimation = 'fade' | 'slide';
 

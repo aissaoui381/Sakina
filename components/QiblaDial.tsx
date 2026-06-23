@@ -46,9 +46,13 @@ import Svg, {
 } from 'react-native-svg';
 
 import {
+  AstrolabeFace,
+  AstrolabeNeedle,
   DIAL_VB,
   GeometricFace,
   GeometricNeedle,
+  MarbleFace,
+  MarbleNeedle,
   MinimalFace,
   MinimalNeedle,
 } from '@/components/compass/dials';
@@ -152,6 +156,9 @@ function Dial({ aligned }: { aligned: boolean }) {
 
       {/* Printed dial face */}
       <Circle cx={C} cy={C} r={C - 9} fill="url(#qd-face)" stroke="rgba(60,45,20,0.35)" strokeWidth={0.6} />
+      {/* Carved inner shadow + signature gold hairline */}
+      <Circle cx={C} cy={C} r={C - 9.8} fill="none" stroke="rgba(0,0,0,0.08)" strokeWidth={1.4} />
+      <Circle cx={C} cy={C} r={C - 11.4} fill="none" stroke={colors.gold} strokeOpacity={0.35} strokeWidth={0.5} />
 
       {/* Degree ring: minor every 5°, major every 30° */}
       {DEGREE_TICKS.map((deg) => {
@@ -400,6 +407,16 @@ function QiblaDialBase({ size, backdrop = false, static: isStatic = false }: Qib
             <GeometricFace aligned={aligned} />
           </Svg>
         )}
+        {compassStyle === 'astrolabe' && (
+          <Svg width="100%" height="100%" viewBox={`0 0 ${DIAL_VB} ${DIAL_VB}`}>
+            <AstrolabeFace aligned={aligned} />
+          </Svg>
+        )}
+        {compassStyle === 'marble' && (
+          <Svg width="100%" height="100%" viewBox={`0 0 ${DIAL_VB} ${DIAL_VB}`}>
+            <MarbleFace aligned={aligned} />
+          </Svg>
+        )}
       </View>
 
       {/* Rotating needle layer — style-matched needle, same spring physics */}
@@ -413,6 +430,16 @@ function QiblaDialBase({ size, backdrop = false, static: isStatic = false }: Qib
         {compassStyle === 'geometric' && (
           <Svg width="100%" height="100%" viewBox={`0 0 ${DIAL_VB} ${DIAL_VB}`}>
             <GeometricNeedle aligned={aligned} />
+          </Svg>
+        )}
+        {compassStyle === 'astrolabe' && (
+          <Svg width="100%" height="100%" viewBox={`0 0 ${DIAL_VB} ${DIAL_VB}`}>
+            <AstrolabeNeedle aligned={aligned} />
+          </Svg>
+        )}
+        {compassStyle === 'marble' && (
+          <Svg width="100%" height="100%" viewBox={`0 0 ${DIAL_VB} ${DIAL_VB}`}>
+            <MarbleNeedle aligned={aligned} />
           </Svg>
         )}
       </Reanimated.View>

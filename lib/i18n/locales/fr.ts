@@ -116,7 +116,7 @@ export const fr = {
     resetConfirm:       'Réinitialiser',
     about:              'À propos',
     version:            'Version',
-    madeWith:           'Développé avec pour la Oumma',
+    madeWith:           'Développé avec amour pour la Oumma musulmane',
     chooseLanguage:     'Choisir langue',
     hour:               'Heure',
     minute:             'Minute',

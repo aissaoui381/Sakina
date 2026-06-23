@@ -116,7 +116,7 @@ export const ar = {
     resetConfirm:       'إعادة',
     about:              'حول التطبيق',
     version:            'الإصدار',
-    madeWith:           'صُنع بـ للأمة',
+    madeWith:           'صنع بكل حب للأمة الإسلامية',
     chooseLanguage:     'اختر لغة',
     hour:               'ساعة',
     minute:             'دقيقة',

@@ -1,11 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import * as Location from 'expo-location';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -33,7 +34,13 @@ import Svg, {
   Text as SvgText,
 } from 'react-native-svg';
 
-import { GeometricDial, MinimalDial } from '@/components/compass/dials';
+import {
+  AstrolabeDial,
+  GeometricDial,
+  MarbleDial,
+  MinimalDial,
+  type ComposedDialProps,
+} from '@/components/compass/dials';
 import { AppIcon } from '@/components/ui/Icon';
 import { type AppColors } from '@/constants/colors';
 import { useTheme } from '@/hooks/useTheme';
@@ -251,6 +258,9 @@ function SilverBezel() {
       <Circle cx={CX} cy={CY} r={r + 1.5} fill="none" stroke="rgba(255,255,255,0.60)" strokeWidth={2} />
       <Circle cx={CX} cy={CY} r={r - 0.5} fill="none" stroke="rgba(0,0,0,0.32)"       strokeWidth={1.5} />
 
+      {/* Signature gold accent ring — premium two-tone seam */}
+      <Circle cx={CX} cy={CY} r={r + 0.4} fill="none" stroke="#C9A84C" strokeOpacity={0.55} strokeWidth={1} />
+
       {/* Outer rim highlight (top-left arc) */}
       <Circle cx={CX} cy={CY} r={R - 0.5} fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth={1} />
 
@@ -310,6 +320,9 @@ function DialFace() {
       {/* Ivory face */}
       <Circle cx={CX} cy={CY} r={R} fill="url(#df-ivory)" />
       <Circle cx={CX} cy={CY} r={R - 1} fill="none" stroke="rgba(0,0,0,0.10)" strokeWidth={1} />
+      {/* Carved inner shadow for depth + faint gold hairline */}
+      <Circle cx={CX} cy={CY} r={R - 2.4} fill="none" stroke="rgba(0,0,0,0.07)" strokeWidth={2.2} />
+      <Circle cx={CX} cy={CY} r={R - 5} fill="none" stroke="#C9A84C" strokeOpacity={0.30} strokeWidth={0.7} />
 
       {/* ── Degree ticks ── */}
       {TICKS.map((deg) => {
@@ -617,12 +630,12 @@ function QiblaCompassTab({ compassState, compassStyle, colors, styles }: Compass
             <GlassDome />
           </>
         ) : (
-          // Minimal / Geometric: needle embedded in SVG, single animated layer
+          // Minimal / Geometric / Astrolabe / Marble: needle embedded in SVG, single animated layer
           <Animated.View style={dialStyle}>
-            {compassStyle === 'minimal'
-              ? <MinimalDial   size={COMPASS_SIZE} qiblaAngle={qiblaAngle} aligned={isAligned} />
-              : <GeometricDial size={COMPASS_SIZE} qiblaAngle={qiblaAngle} aligned={isAligned} />
-            }
+            {(() => {
+              const Dial = NON_CLASSIC_DIALS[compassStyle as Exclude<CompassDialStyle, 'classic'>];
+              return <Dial size={COMPASS_SIZE} qiblaAngle={qiblaAngle} aligned={isAligned} />;
+            })()}
           </Animated.View>
         )}
       </View>
@@ -669,10 +682,23 @@ function QiblaCompassTab({ compassState, compassStyle, colors, styles }: Compass
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 const COMPASS_STYLES: { key: CompassDialStyle; label: string }[] = [
-  { key: 'classic',   label: 'كلاسيك' },
-  { key: 'minimal',   label: 'بسيط'   },
-  { key: 'geometric', label: 'هندسي'  },
+  { key: 'classic',   label: 'كلاسيك'    },
+  { key: 'minimal',   label: 'بسيط'      },
+  { key: 'geometric', label: 'هندسي'     },
+  { key: 'astrolabe', label: 'الأسطرلاب' },
+  { key: 'marble',    label: 'رخام'      },
 ];
+
+// Full-size composed dial for every non-classic style (classic uses a 3-layer stack)
+const NON_CLASSIC_DIALS: Record<
+  Exclude<CompassDialStyle, 'classic'>,
+  ComponentType<ComposedDialProps>
+> = {
+  minimal:   MinimalDial,
+  geometric: GeometricDial,
+  astrolabe: AstrolabeDial,
+  marble:    MarbleDial,
+};
 
 export default function QiblaScreen() {
   const colors       = useTheme();
@@ -696,9 +722,13 @@ export default function QiblaScreen() {
         </Text>
       </View>
 
-      {/* Style picker */}
-      <View style={styles.topBar}>
-        <Animated.View style={styles.styleGroup} entering={FadeIn.duration(200)}>
+      {/* Style picker — horizontal scroll keeps all 5 chips reachable */}
+      <Animated.View style={styles.pickerWrap} entering={FadeIn.duration(200)}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.styleGroup}
+        >
           {COMPASS_STYLES.map(({ key, label }) => {
             const active = compassStyle === key;
             return (
@@ -715,8 +745,8 @@ export default function QiblaScreen() {
               </Pressable>
             );
           })}
-        </Animated.View>
-      </View>
+        </ScrollView>
+      </Animated.View>
 
       <QiblaCompassTab
         compassState={compassState}
@@ -737,11 +767,11 @@ function makeStyles(c: AppColors) { return StyleSheet.create({
   headerTitle: { color: c.text.primary, fontFamily: 'Amiri', fontSize: 22, fontWeight: 'bold' },
   headerSub:   { color: c.text.muted,   fontFamily: 'Amiri', fontSize: 13, marginTop: 2 },
 
-  topBar: {
-    flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
-    paddingHorizontal: 20, marginBottom: 16,
+  pickerWrap: { marginBottom: 16 },
+  styleGroup: {
+    flexDirection: 'row', gap: 8,
+    paddingHorizontal: 20, flexGrow: 1, justifyContent: 'center',
   },
-  styleGroup: { flexDirection: 'row', gap: 8 },
   styleBtn: {
     height: 32, paddingHorizontal: 14, borderRadius: 16,
     backgroundColor: c.bg.card, borderWidth: 1, borderColor: c.text.muted,
